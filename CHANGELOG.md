@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## [Unreleased]
+## [1.12.0] - 2026-11-29
 
 - ✨ 新增目录清单标准 `u32-dir-listing`（`.u32-dir.json`，规范见 `/docs/dir-listing.md`，遵循 json-file-format 信封规范：magic/version/meta/data 四字段）：① 动态端点 `GET /file/<目录>/.u32-dir.json`——权限检查对象是目录本身（allow 未命中 403），实体文件优先（校验 magic@version，非法返回 422 不兜底），否则纯内存现场生成不落盘；`/file/<目录>/` HTML 列表页导航区加「清单 JSON」入口；② 静态生成器 `u32-ls gen-dir-listing <dir> [--deep]`——为 GitHub Pages / OSS 等静态托管预生成同格式实体文件（覆写保留 `created`、刷新 `updated`）；③ meta 自定义字段 `u32-origin: dynamic|static` 标示生成方式；动态/静态双实现同格式，消费方只认一种结构；`data` 不含 `path`/`parent` 字段、`title` 不含目录路径——静态实体文件会发布到公网，写入本机绝对路径会泄露目录结构（无消费方依赖，目录由获取 URL 自明）
 
