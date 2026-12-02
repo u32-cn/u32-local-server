@@ -3,13 +3,14 @@
 // 文件写入 API：POST /api/fs，JSON body { action, ... }
 // 安全模型：
 //   1. 路径权限：所有涉及的路径经 resolvePath + isAllowed/isWritable（拒绝列表优先；写操作要求路径为读写模式，
-//      move/copy 源和目标都要可写；stat 只需可读）
+//      move/copy 源和目标都要可写；stat / reveal 只需可读）
 //   2. CSRF：router.js 对 /api/fs 做 Origin 同源校验 + 全局 Host 校验；服务器只监听 127.0.0.1
 // 信封格式与 picker.js 一致：{ ok: true, ... } / { ok: false, error }
 // 删除为直接删除（无回收站），已与用户确认
 
 const fs = require('fs')
 const path = require('path')
+const { spawn } = require('child_process')
 const { resolvePath } = require('./config')
 const { isAllowed, isWritable } = require('./permission')
 const { CORS_HEADERS } = require('./utils')
@@ -154,6 +155,33 @@ function opStat(data, config) {
   }]
 }
 
+// reveal：用系统文件管理器打开目录（只读操作，不碰磁盘）。path 允许传目录或文件——文件则定位到其所在目录。
+// 跨平台：Windows explorer / macOS open / Linux xdg-open
+function opReveal(data, config) {
+  const t = checkPath(data.path, config, 'read')
+  if (t.error) return [t.code, { ok: false, error: t.error }]
+  let st
+  try {
+    st = fs.statSync(t.path)
+  } catch {
+    return [404, { ok: false, error: '路径不存在' }]
+  }
+  const dir = st.isDirectory() ? t.path : path.dirname(t.path)
+  // Windows explorer 只认反斜杠路径；其余平台保持 POSIX
+  const cmd = process.platform === 'win32' ? 'explorer' : process.platform === 'darwin' ? 'open' : 'xdg-open'
+  const args = [process.platform === 'win32' ? dir.replace(/\//g, '\\') : dir]
+  try {
+    const child = spawn(cmd, args, { detached: true, stdio: 'ignore' })
+    // spawn 失败（ENOENT 等）是异步 error 事件，不监听会抛未捕获异常把服务打挂
+    child.on('error', (err) => logger.error(`[FS-API] reveal spawn failed: ${err.message}\n`))
+    child.unref()
+  } catch (err) {
+    return [500, { ok: false, error: `打开文件管理器失败: ${err.message}` }]
+  }
+  logger.info(`[FS-API] reveal ${dir}\n`)
+  return [200, { ok: true, path: dir }]
+}
+
 // 权限即时读取：配置文件 mtime 变化时才重新解析（/config 修改后无需重启即生效）
 // 以磁盘为准，避免「页面改了但内存 config 是启动时快照」的不一致
 let diskCache = { mtime: -1, access: null }
@@ -183,6 +211,7 @@ const ACTIONS = {
   move: opMove,
   copy: opCopy,
   stat: opStat,
+  reveal: opReveal,
 }
 
 function serve(req, res, config) {

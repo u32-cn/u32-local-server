@@ -1,6 +1,6 @@
 # 文件写入 API（POST /api/fs）
 
-对允许列表内（且为**读写**模式）的路径执行文件写入操作。`stat` 为只读操作，只需可读。
+对允许列表内（且为**读写**模式）的路径执行文件写入操作。`stat` / `reveal` 为只读操作，只需可读。
 
 ## 调用方式
 
@@ -23,6 +23,13 @@ curl -X POST http://127.0.0.1:{{PORT}}/api/fs \
 | `move` | `from`, `to`, `overwrite`? | 移动（跨盘自动 copy+delete） |
 | `copy` | `from`, `to`, `overwrite`? | 复制 |
 | `stat` | `path` | 查询 `{ exists, type: 'file'|'directory', size, mtime }` |
+| `reveal` | `path` | 用系统文件管理器打开该路径所在目录（传文件则定位到其所在目录）；只读权限即可，不改磁盘内容 |
+
+## reveal 行为
+
+- Windows 调 `explorer`，macOS 调 `open`，Linux 调 `xdg-open`；进程 detached 启动，接口立即返回 `{ ok: true, path }`（path 为实际打开的目录）
+- 路径须在允许列表内（**只读**权限即可，不要求 `write`）；不在允许列表返回 403，不存在返回 404
+- 仅在本机桌面环境有意义：纯服务器/无桌面会话下系统文件管理器可能不启动（接口仍返回 ok，仅 spawn 失败时写错误日志）
 
 ## 响应与错误码
 
