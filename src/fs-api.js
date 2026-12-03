@@ -9,11 +9,13 @@
 // 删除为直接删除（无回收站），已与用户确认
 
 const fs = require('fs')
+const os = require('os')
 const path = require('path')
 const { spawn } = require('child_process')
 const { resolvePath } = require('./config')
 const { isAllowed, isWritable } = require('./permission')
 const { CORS_HEADERS } = require('./utils')
+const seaAssets = require('./sea-assets')
 const logger = require('./logger')
 
 function sendJson(res, code, data) {
@@ -157,6 +159,59 @@ function opStat(data, config) {
 
 // reveal：用系统文件管理器打开目录（只读操作，不碰磁盘）。path 允许传目录或文件——文件则定位到其所在目录。
 // 跨平台：Windows explorer / macOS open / Linux xdg-open
+
+const RUNTIME_DIR = path.join(os.homedir(), '.u32-local-server', 'runtime')
+const REVEAL_PS_NAME = 'u32-local-server-reveal.ps1'
+
+// 把 scripts/reveal-activate.ps1（SEA 下从嵌入资源取）释放到 runtime/，返回脚本路径；失败返回 null。
+// PowerShell 5.1 按 ANSI 读无 BOM 文件，必须写 UTF-8 BOM（与 tray.ps1 同因）
+let revealScriptMissing = false
+function writeRevealScript() {
+  try {
+    const src = seaAssets.readAsset('scripts/reveal-activate.ps1', path.join(__dirname, '..'))
+    if (src === null) {
+      // npm 包的 files 白名单未含 scripts/ 时会出现；只提示一次，不影响开窗
+      if (!revealScriptMissing) {
+        revealScriptMissing = true
+        logger.info('[FS-API] reveal activate skipped: scripts/reveal-activate.ps1 not found\n')
+      }
+      return null
+    }
+    fs.mkdirSync(RUNTIME_DIR, { recursive: true })
+    const target = path.join(RUNTIME_DIR, REVEAL_PS_NAME)
+    fs.writeFileSync(target, '\ufeff' + src, 'utf8')
+    return target
+  } catch (err) {
+    logger.error(`[FS-API] reveal script release failed: ${err.message}\n`)
+    return null
+  }
+}
+
+// Windows 前台锁：服务是后台进程，explorer 窗口只会闪任务栏/停在别的窗口后面。
+// 开窗后调用 PS 脚本，用 AttachThreadInput + SetForegroundWindow 把该目录窗口置前。
+// 异步、不阻塞接口返回；失败只记日志，绝不影响「窗口已打开」这个结果。
+function activateExplorerWindow(dir) {
+  const script = writeRevealScript()
+  if (!script) return
+  const psExe = (process.env.WINDIR || 'C:\\Windows') + '\\System32\\WindowsPowerShell\\v1.0\\powershell.exe'
+  try {
+    const child = spawn(psExe, [
+      '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden',
+      '-File', script, '-Path', dir.replace(/\//g, '\\'),
+    ], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
+    let out = ''
+    child.stdout.on('data', (d) => { out += d })
+    child.on('error', (err) => logger.error(`[FS-API] reveal activate spawn failed: ${err.message}\n`))
+    // PS 输出为 ASCII 单行（脚本内不含非 ASCII 字符），直接记日志便于排查
+    child.on('close', (code) => {
+      const line = out.trim().split(/\r?\n/).pop() || '(no output)'
+      logger.info(`[FS-API] reveal activate exit=${code} ${line}\n`)
+    })
+  } catch (err) {
+    logger.error(`[FS-API] reveal activate failed: ${err.message}\n`)
+  }
+}
+
 function opReveal(data, config) {
   const t = checkPath(data.path, config, 'read')
   if (t.error) return [t.code, { ok: false, error: t.error }]
@@ -178,6 +233,8 @@ function opReveal(data, config) {
   } catch (err) {
     return [500, { ok: false, error: `打开文件管理器失败: ${err.message}` }]
   }
+  // macOS 的 open / Linux 的 xdg-open 自带置前，只有 Windows 需要补激活
+  if (process.platform === 'win32') activateExplorerWindow(dir)
   logger.info(`[FS-API] reveal ${dir}\n`)
   return [200, { ok: true, path: dir }]
 }

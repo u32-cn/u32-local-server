@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+- ✨ `/file/<目录>/` HTML 列表页导航区新增「在资源管理器中打开」按钮：点击调 `POST /api/fs {"action":"reveal"}` 打开当前目录，作为 `reveal` 动作的可视化入口与自测入口（只读权限即可）。成功文案为「已打开（窗口可能在后台）」
+- ✨ `reveal`（Windows）新增窗口置前：开窗后异步跑 `scripts/reveal-activate.ps1`，用 `Shell.Application` 按目录路径精确匹配窗口 + `AttachThreadInput`/`SetForegroundWindow` 绕过系统前台锁，把资源管理器窗口拉到最前（此前只闪任务栏）。脚本经 `sea-assets` 释放到 `~/.u32-local-server/runtime/`，失败只记日志、不影响接口返回；`build-sea.js` 的 `ASSET_FILES` 同步加入该脚本
+- 🐛 `package.json` 的 `files` 白名单补上 `scripts/tray.ps1`、`scripts/reveal-activate.ps1`：此前 npm 安装的包里缺这两个脚本，托盘与 reveal 置前在 npm 场景下静默失效（仅发布清单修正，运行期仍零依赖）
+
 ## [1.13.0] - 2026-12-02
 
 - ✨ `/api/fs` 新增 `reveal` 动作：用系统文件管理器打开目录（Windows `explorer` / macOS `open` / Linux `xdg-open`，detached 启动、立即返回）。权限沿用允许列表且**只需只读**（不要求 `write`），目录不在允许列表 403、不存在 404；传文件路径时打开其所在目录。spawn 失败走 error 事件记日志，不抛未捕获异常打挂服务

@@ -523,6 +523,7 @@ scripts/build-sea.js  # SEA 打包：bundle 源码 + 嵌入静态资源 → dist
 scripts/build-icon.js # 零依赖从点阵生成 ls.ico（红/激活）与 ls-gray.ico（灰/未运行）
 scripts/installer.iss # Inno Setup：产出 u32-local-server-setup-<版本>.exe
 scripts/tray.ps1      # Windows 托盘助手（PowerShell NotifyIcon，端口探测切图标）
+scripts/reveal-activate.ps1 # Windows 专用：reveal 打开目录后把资源管理器窗口置前（绕过前台锁）
 resources/            # ls.svg 源图 + ls.ico / ls-gray.ico 两态托盘图标
 ```
 

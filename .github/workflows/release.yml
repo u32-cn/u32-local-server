@@ -135,27 +135,30 @@ jobs:
           $sha = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower()
           $yml = "version: $version`npath: download/win/u32-local-server-setup-$version.exe`nfiles:`n  - url: u32-local-server-setup-$version.exe`n    size: $size`n    sha256: $sha`n"
           New-Item -ItemType Directory -Force -Path docs/data/win | Out-Null
-          $yml | Out-File -FilePath docs/data/win/latest.yml -Encoding utf8NoBOM
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
+          # tag 快照可能落后于 main，且 latest.yml 常被上一轮发版 CI 改过；rebase 必冲突。
+          # 坑（2026-12-03）：原写法 `if (-not (git rebase origin/main))` 在 PowerShell 里判的是
+          # 命令输出真假而非退出码；rebase 失败仍打印 "Rebasing (1/1)"，条件为 false，
+          # 冲突处理分支被整段跳过，随后 push 变成 "Everything up-to-date"，全绿假象。
+          # 改为不 rebase：fetch 后丢弃构建期脏改动，切到 origin/main 顶端，再写入本次 yml。
+          # 必须先 discard 再 checkout：Build installer 步骤改过 installer.iss，
+          # 且 tag 基线的 latest.yml 与 main 不同，脏树会让 checkout 直接失败（实测）。
+          git fetch origin main
+          git checkout -- .
+          if ($LASTEXITCODE -ne 0) { throw 'discard dirty tree 失败' }
+          git checkout -B release-latest origin/main
+          if ($LASTEXITCODE -ne 0) { throw 'checkout origin/main 失败，latest.yml 未发布' }
+          $yml | Out-File -FilePath docs/data/win/latest.yml -Encoding utf8NoBOM
           git add docs/data/win/latest.yml
           git commit -m "chore(release): update latest.yml for $version" --no-verify
-          # tag 触发的 checkout 处于 detached HEAD 且基线落后于 main（tag 后 main 可能前进过），
-          # 直接 push HEAD:main 会 non-fast-forward 被拒。先 fetch 并把提交 rebase 到 origin/main 顶端
-          git fetch origin main
-          # 坑：Build installer 步骤把 installer.iss 的 AppVersion 改写过，dirty tree 会让 rebase 直接拒绝
-          # （"cannot rebase: You have unstaged changes"）。这里丢弃构建期改动再 rebase。
-          git checkout -- scripts/installer.iss
-          git status --porcelain
-          $env:GIT_EDITOR = "true"
-          # tag 快照与 origin/main 的工作流文件可能 add/add 冲突；保留 main 版本后继续
-          if (-not (git rebase origin/main)) {
-            git checkout origin/main -- .github/workflows/release.yml scripts/installer.iss
-            git add -A
-            git rebase --continue
-            if ($LASTEXITCODE -ne 0) { throw 'rebase origin/main 失败，latest.yml 未发布' }
-          }
+          if ($LASTEXITCODE -ne 0) { throw 'commit latest.yml 失败' }
           git push origin HEAD:refs/heads/main
+          if ($LASTEXITCODE -ne 0) { throw 'push latest.yml 失败' }
+          # 回读远端校验：push 成功但版本号不对（如空推）必须 fail
+          git fetch origin main
+          $remoteYml = (git show origin/main:docs/data/win/latest.yml) -join "`n"
+          if ($remoteYml -notmatch "(?m)^version:\s*$version\s*$") { throw "远端 latest.yml 版本不是 $version，自动升级会失效" }
 
       - name: Wait for Pages deployment
         env:

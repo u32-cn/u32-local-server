@@ -1,7 +1,7 @@
-version: 1.12.0
-path: download/win/u32-local-server-setup-1.12.0.exe
+version: 1.13.0
+path: download/win/u32-local-server-setup-1.13.0.exe
 files:
-  - url: u32-local-server-setup-1.12.0.exe
-    size: 24421238
-    sha256: 7bf55b1d602a631a2930c8b86ea009a5124f680dc43924ed7e3e265bd7d30ae1
+  - url: u32-local-server-setup-1.13.0.exe
+    size: 24422021
+    sha256: 40f4385cdd9f198fb9f242fcd154d36719afcaed4eb0a0da63f17a57a99939a3
 

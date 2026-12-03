@@ -37,6 +37,8 @@
     "docs/index.html",
     "docs/reader.html",
     "docs/assets",
+    "scripts/tray.ps1",
+    "scripts/reveal-activate.ps1",
     "package.json",
     "README.md",
     "CHANGELOG.md"

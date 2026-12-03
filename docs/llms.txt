@@ -24,7 +24,7 @@
 - [启动与上手](/docs/getting-started.md) - 启动验证、AI 会话回收陷阱与计划任务方案、首次 403 解除
 - [首页 /](/docs/home.md) - 控制台：状态带、系统集成注册状态、软件更新、临时产物；`GET /api/summary`、`GET /api/service-status`、`POST /api/service`、`GET/POST /api/update`
 - [命令行 u32-ls](/docs/cli.md) - 全部子命令与文件位置
-- [本地文件访问 /file/](/docs/file-access.md) - 路径规则、目录浏览；**默认拒绝所有文件，403 先打开 /access-dialog 由用户授权允许列表**
+- [本地文件访问 /file/](/docs/file-access.md) - 路径规则、目录浏览（列表页可「在资源管理器中打开」）；**默认拒绝所有文件，403 先打开 /access-dialog 由用户授权允许列表**
 - [文件写入 API /api/fs](/docs/fs-api.md) - 八个动作（content 为 base64），按路径 只读/读写；含 `reveal`（用系统文件管理器打开目录）
 - [目录清单规范 u32-dir-listing](/docs/dir-listing.md) - `.u32-dir.json` 统一目录清单格式（magic/version/meta/data 信封）：`GET /file/<目录>/.u32-dir.json` 动态生成（不落盘），`u32-ls gen-dir-listing <dir> [--deep]` 为静态托管预生成实体文件，双实现同格式
 - [CORS 代理 /proxy/](/docs/cors-proxy.md) - 转发任意 HTTP 请求补 CORS 头

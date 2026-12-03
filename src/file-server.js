@@ -172,9 +172,16 @@ function directoryListing(dirPath, urlPath, config) {
   }
 
   // 机器可读清单端点（docs/readme/dir-listing.md）；页面 URL 以 / 结尾，相对链接即同目录
+  // 「在资源管理器中打开」= POST /api/fs {action:'reveal'}（只读权限即可）：给本地桌面一个可视化入口/自测入口。
+  // 页面本身已通过权限检查，故此处只传 fs 路径，服务端仍会重新校验（/api/fs 是独立入口，不可信任前端）
   backButtonsHtml += `
       <div class="nav-buttons-group">
         <a href="./.u32-dir.json" class="back-link"><i class="fas fa-code"></i> 清单 JSON</a>
+        <button type="button" class="back-link" id="reveal-btn"
+          data-fs-path="${escapeHtml(dirPath)}"
+          data-api="${escapeHtml(relLink(urlPath, '/api/fs'))}">
+          <i class="fas fa-folder-open"></i> <span>在资源管理器中打开</span>
+        </button>
       </div>
   `
 
@@ -196,6 +203,9 @@ function directoryListing(dirPath, urlPath, config) {
     .back-link { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--dim); background: #fff; border: 1px solid var(--line-hi); border-radius: 8px; padding: 5px 11px; text-decoration: none; }
     .back-link:hover { color: var(--blue); border-color: var(--blue); background: var(--blue-soft); }
     .back-link.disabled { color: var(--faint); background: #F7F7F9; border-color: var(--line); cursor: not-allowed; }
+    button.back-link { font-family: inherit; cursor: pointer; }
+    button.back-link:hover:not(:disabled) { color: var(--blue); border-color: var(--blue); background: var(--blue-soft); }
+    button.back-link:disabled { cursor: default; opacity: .65; }
     .view-toggle { display: inline-flex; border: 1px solid var(--line-hi); border-radius: 8px; overflow: hidden; margin-bottom: 12px; }
     .view-btn { font-family: inherit; font-size: 12.5px; padding: 5px 14px; border: 0; background: #fff; color: var(--dim); cursor: pointer; }
     .view-btn + .view-btn { border-left: 1px solid var(--line-hi); }
@@ -291,6 +301,41 @@ function directoryListing(dirPath, urlPath, config) {
         buttons[0].classList.remove('active');
         buttons[1].classList.add('active');
       }
+    }
+
+    // 「在资源管理器中打开」：调 /api/fs reveal。Windows 下窗口可能只在后台打开（系统前台锁），
+    // 故成功文案写明「可能在后台」，不用「已弹出」误导
+    var revealBtn = document.getElementById('reveal-btn');
+    if (revealBtn) {
+      var revealLabel = revealBtn.querySelector('span');
+      var revealBusy = false;
+      revealBtn.addEventListener('click', function () {
+        if (revealBusy) return;
+        revealBusy = true;
+        revealBtn.disabled = true;
+        var reset = function (text, delay) {
+          revealLabel.textContent = text;
+          setTimeout(function () {
+            revealLabel.textContent = '在资源管理器中打开';
+            revealBtn.disabled = false;
+            revealBusy = false;
+          }, delay);
+        };
+        fetch(revealBtn.dataset.api, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'reveal', path: revealBtn.dataset.fsPath })
+        }).then(function (res) {
+          return res.json().then(function (j) { return { res: res, j: j }; });
+        }).then(function (r) {
+          if (!r.res.ok || !r.j || !r.j.ok) {
+            throw new Error((r.j && r.j.error) || ('HTTP ' + r.res.status));
+          }
+          reset('已打开（窗口可能在后台）', 2200);
+        }).catch(function (e) {
+          reset('打开失败：' + e.message, 4000);
+        });
+      });
     }
   </script>
 </body>

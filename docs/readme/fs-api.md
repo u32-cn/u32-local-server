@@ -30,6 +30,8 @@ curl -X POST http://127.0.0.1:{{PORT}}/api/fs \
 - Windows 调 `explorer`，macOS 调 `open`，Linux 调 `xdg-open`；进程 detached 启动，接口立即返回 `{ ok: true, path }`（path 为实际打开的目录）
 - 路径须在允许列表内（**只读**权限即可，不要求 `write`）；不在允许列表返回 403，不存在返回 404
 - 仅在本机桌面环境有意义：纯服务器/无桌面会话下系统文件管理器可能不启动（接口仍返回 ok，仅 spawn 失败时写错误日志）
+- **Windows 前台锁**：服务是后台进程，`explorer` 拉起的窗口默认只闪任务栏、不置前（用户正在操作别的窗口时必然如此）。因此开窗后会异步调用 `scripts/reveal-activate.ps1`（释放到 `~/.u32-local-server/runtime/`）——用 `Shell.Application` 按目录路径精确匹配窗口，再 `AttachThreadInput` + `SetForegroundWindow` 置前；成功/失败只记日志 `[FS-API] reveal activate exit=0 found hwnd=… fg=1`，**不影响接口返回**。整段仅 Windows 执行（macOS `open` / Linux `xdg-open` 自带置前）
+- 可视化入口：`/file/<目录>/` HTML 列表页导航区的「在资源管理器中打开」按钮（见 [file-access.md](file-access.md#在资源管理器中打开)）
 
 ## 响应与错误码
 

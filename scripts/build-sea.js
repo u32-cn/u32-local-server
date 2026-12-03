@@ -22,7 +22,7 @@ const PKG = require(path.join(ROOT, 'package.json'))
 
 // ---- 收集嵌入资源 ----
 const ASSET_DIRS = ['public', 'docs', 'src/picker', 'resources']
-const ASSET_FILES = ['scripts/tray.ps1']
+const ASSET_FILES = ['scripts/tray.ps1', 'scripts/reveal-activate.ps1']
 const assets = {}
 for (const dir of ASSET_DIRS) {
   const abs = path.join(ROOT, dir)
