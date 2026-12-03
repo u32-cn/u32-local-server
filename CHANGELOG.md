@@ -4,9 +4,13 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.14.0] - 2026-12-03
+
 - ✨ `/file/<目录>/` HTML 列表页导航区新增「在资源管理器中打开」按钮：点击调 `POST /api/fs {"action":"reveal"}` 打开当前目录，作为 `reveal` 动作的可视化入口与自测入口（只读权限即可）。成功文案为「已打开（窗口可能在后台）」
 - ✨ `reveal`（Windows）新增窗口置前：开窗后异步跑 `scripts/reveal-activate.ps1`，用 `Shell.Application` 按目录路径精确匹配窗口 + `AttachThreadInput`/`SetForegroundWindow` 绕过系统前台锁，把资源管理器窗口拉到最前（此前只闪任务栏）。脚本经 `sea-assets` 释放到 `~/.u32-local-server/runtime/`，失败只记日志、不影响接口返回；`build-sea.js` 的 `ASSET_FILES` 同步加入该脚本
 - 🐛 `package.json` 的 `files` 白名单补上 `scripts/tray.ps1`、`scripts/reveal-activate.ps1`：此前 npm 安装的包里缺这两个脚本，托盘与 reveal 置前在 npm 场景下静默失效（仅发布清单修正，运行期仍零依赖）
+- 🐛 修复发版流水线 `latest.yml` 静默未发布的坑：原 `if (-not (git rebase origin/main))` 在 PowerShell 里判的是命令输出真假而非退出码，rebase 失败仍打印 `Rebasing (1/1)` 使条件为 false，冲突处理分支被整段跳过，随后 `git push origin HEAD:main` 推 main 给 main 报 `Everything up-to-date`，workflow 全绿但官网元数据停在旧版本（v1.13.0 实际卡在 1.12.0，自动升级失效）。改为 fetch 后 discard 构建期脏树 → 基于 origin/main 新建分支 → 写 yml → commit/push，每步查 `$LASTEXITCODE`，push 后回读远端校验版本不符即 fail
+- 🐛 `package-lock.json` 与 `scripts/installer.iss` 的 `AppVersion` 同步到当前版本：此前 lock 文件停在 1.12.0、iss 硬编码 1.9.0（CI 会动态注入覆盖，但本地手动打包会出错版本号）
 
 ## [1.13.0] - 2026-12-02
 
