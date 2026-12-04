@@ -60,11 +60,15 @@ function extOf(name) {
 }
 
 // 类型下拉值 → 允许的扩展名数组（null 表示全部）
+// 兼容两种写法：'*.jpg; *.png'（内置预设）与 'u32-earth-json' / 'png,jpg'（宿主直接传去点扩展名，可含连字符）
+// 此前只认 '*.ext' 且正则不含 '-'，去点写法解析失败 → 列表过滤失效 + 保存模式不补扩展名 →
+// 覆盖检测落在「无扩展名路径」上，最终写入带扩展名路径时被 /api/fs 以 overwrite=false 拒绝（409）
 export function typeFilterExts(value) {
   if (!value || value === '*') return null
-  const list = value.match(/\*\.([a-zA-Z0-9]+)/g)
-  if (!list) return null
-  return list.map(t => t.slice(2).toLowerCase())
+  const list = String(value).split(/[;,]/)
+    .map(s => s.trim().replace(/^\*\./, '').replace(/^\./, '').toLowerCase())
+    .filter(s => /^[a-z0-9_-]+$/.test(s))
+  return list.length ? list : null
 }
 
 export function createList({ state, cfg, els, onSelectionChange }) {

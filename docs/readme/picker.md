@@ -19,7 +19,7 @@ http://127.0.0.1:{{PORT}}/picker?mode=open-file
 | URL 参数 | 取值 | 说明 |
 |---|---|---|
 | `mode` | `open-file`（默认）/ `open-dir` / `save-file` | 打开文件 / 选择文件夹 / 另存为 |
-| `type` | 逗号分隔扩展名，如 `png,jpg,webp` | 预置文件类型过滤（含中文类型名下拉） |
+| `type` | 逗号/分号分隔扩展名，如 `png,jpg,webp`、`u32-earth-json`、`*.jpg; *.png` | 预置文件类型过滤（含中文类型名下拉）；支持去点写法与 `*.ext` 写法，扩展名可含连字符。`save-file` 模式下据此自动补扩展名，因此该值必须与宿主写盘用的扩展名一致，否则覆盖检测会落在不同路径上 |
 | `allowEmpty` | `1` | open-dir 模式允许空选 |
 | `chrome` | `0` | 隐藏标题栏与外框（嵌入 iframe 时用） |
 

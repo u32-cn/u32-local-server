@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.14.1] - 2026-12-04
+
+- 🐛 修复 `/picker` `save-file` 模式的扩展名解析：`typeFilterExts` 此前只认 `*.ext` 且正则不含连字符，宿主传去点格式（如 `u32-earth-json`）时解析失败 → 不自动补扩展名 → 同名检测落在「无扩展名路径」上，实际写盘却到「带扩展名路径」，服务端按 `overwrite=false` 返回 409（表现为「不提示覆盖直接报错」）。现兼容 `*.ext` / `.ext` / 去点格式（含 `-`），列表类型过滤同时恢复；`docs/readme/picker.md` 参数说明同步，新增 `test/picker-typefilter.test.mjs`（10 条用例通过）
+
 ## [1.14.0] - 2026-12-03
 
 - ✨ `/file/<目录>/` HTML 列表页导航区新增「在资源管理器中打开」按钮：点击调 `POST /api/fs {"action":"reveal"}` 打开当前目录，作为 `reveal` 动作的可视化入口与自测入口（只读权限即可）。成功文案为「已打开（窗口可能在后台）」
