@@ -34,7 +34,7 @@
 | 写请求必须带 `X-Access-Token` 自定义头（跨域发不出） | 同上，双保险 |
 | token 单次消耗 + 10 分钟过期 | 凭证泄露后攻击窗口极小 |
 | `X-Frame-Options: DENY` + `CSP: frame-ancestors 'self'` | 外部网站 iframe 嵌入（clickjacking）；只能弹窗/直接打开，地址栏 127.0.0.1 可见 |
-| 全局 Host 校验 + 写接口 Origin 校验（router 层） | DNS rebinding、跨站 POST |
+| 全局 Host 头固定校验本机回环地址 + 分级 Origin 校验（router 层） | DNS rebinding、跨站 POST；管理面永不跨源，能力面仅放行 `trustedOrigins` 内来源 |
 | 仅本机可访问（沿用全局策略） | 局域网其他机器 |
 
 人工确认不变式保持：写入只发生在用户看到待授权路径并点「允许」那一刻。
@@ -42,6 +42,17 @@
 ## 删除允许规则
 
 在 `http://127.0.0.1:<port>/config` 页允许列表点「删除」即删、即时生效。API：`POST /config/api { "action": "removeAllow", "path": "<posix 路径>" }`。删除是收紧权限，不需用户弹窗授权。
+
+## 可信来源（跨源站点授权）
+
+与文件目录授权并列的另一套授权：决定**哪些外部站点**能跨源调用本地服务（桥、文件读写、目录浏览、选择器页面）。
+
+- **默认空 = 全部拒绝**：`trustedOrigins: []`，外部站点一律 403。
+- **唯一新增入口**：外部站点请求被拒后，服务端在节流窗口内自动打开 `/source-allow?origin=<站点>` 授权页（token 模型与本对话框一致：服务端生成、只内嵌 HTML、带自定义头、单次消耗 + 10 分钟过期、`frame-ancestors 'self'`）。用户点「允许」才落盘；**不提供任何直调的 addOrigin 接口**。
+- **删除**：在 `/config` 页「可信来源」区块点「删除」，或 `POST /config/api { "action": "removeSource", "origin": "<origin>" }`（收紧权限，无需弹窗）。
+- **匹配口径**：只比较 scheme + host + port，不带 path/query；大小写不敏感、尾斜杠规范化。
+- **管理面永不跨源**：配置/授权/服务注册/更新等接口即使在白名单内也拒绝跨源。
+- 引导与测试脚本见 `/source-guide`，机制细节见 [bridge.md](bridge.md)。
 
 ## 拒绝列表（deny）已移除
 

@@ -1,15 +1,19 @@
 const logger = require('./logger')
 const { getLiveConfig } = require('./config')
 const path = require('path')
-const { redirect } = require('./utils')
+const { redirect, CORS_HEADERS } = require('./utils')
 const seaAssets = require('./sea-assets')
 const fsApi = require('./fs-api')
 const bridge = require('./bridge')
+const origins = require('./origins')
+const browserOpen = require('./browser-open')
 const artifacts = require('./artifacts')
 const sysinfo = require('./sysinfo')
 const statusPage = require('./status-page')
 const pickerGuide = require('./picker-guide')
 const accessGuide = require('./access-guide')
+const sourceAllow = require('./source-allow')
+const sourceGuide = require('./source-guide')
 const accessDialog = require('./access-dialog')
 const summary = require('./summary')
 const serviceStatus = require('./service-status')
@@ -27,19 +31,17 @@ function getHostname(hostHeader) {
   return s.split(':')[0]
 }
 
-// Host 允许列表：本机地址 + 配置的 trustedHosts（反向代理/自定义域名场景）
-// 防止 DNS rebinding：恶意域名解析到 127.0.0.1 后，Host 头不是本机地址即拒绝
-function hostAllowed(hostname, config) {
+// Host 校验（防 DNS rebinding）固定本机三地址，不做配置：
+// 恶意域名解析到 127.0.0.1 时 Origin 与 Host 同为恶意域名，"同源即放行"会被绕过，
+// 只有 Host 必须是本机地址这条硬规则能挡住。
+function hostAllowed(hostname) {
   if (!hostname) return false
-  const h = hostname.toLowerCase()
-  if (LOCAL_HOSTNAMES.includes(h)) return true
-  const trusted = (config.trustedHosts || []).map(x => String(x).toLowerCase())
-  return trusted.includes(h)
+  return LOCAL_HOSTNAMES.includes(hostname.toLowerCase())
 }
 
-// 写接口 Origin 校验：浏览器发起的跨站 POST 一律拒绝（防 CSRF）
-// 无 Origin 头视为非浏览器客户端（curl/CLI），放行
-function sameOriginOk(req, hostHeader) {
+// 管理面来源校验：浏览器发起的跨站写请求一律拒绝（防 CSRF）。
+// 无 Origin 头视为非浏览器客户端（curl/CLI），放行。
+function adminOriginOk(req, hostHeader) {
   const origin = req.headers.origin
   if (!origin) return true
   try {
@@ -53,7 +55,7 @@ function sameOriginOk(req, hostHeader) {
 }
 
 function sendPlain(res, code, msg) {
-  res.writeHead(code, { 'Content-Type': 'text/plain; charset=utf-8' })
+  res.writeHead(code, { 'Content-Type': 'text/plain; charset=utf-8', ...CORS_HEADERS })
   res.end(msg)
 }
 
@@ -77,26 +79,54 @@ function setupRoutes(server, fileServe, proxy, configServe, homeServe, proxyPage
     // 请求指标（/status 状态页用）：仅计数，无副作用
     sysinfo.recordRequest(req, res)
 
-    // Host 校验（全局）：阻断 DNS rebinding；经反向代理访问时需在配置中添加 trustedHosts
-    if (!hostAllowed(getHostname(req.headers.host), config)) {
+    // Host 校验（全局）：阻断 DNS rebinding；固定本机三地址，无可配置域名
+    if (!hostAllowed(getHostname(req.headers.host))) {
       logger.error(`[SECURITY] Rejected request with untrusted Host: ${req.headers.host}\n`)
       return sendPlain(res, 403, '403 Forbidden: untrusted Host header')
     }
 
-    // 写接口 Origin 校验：阻断恶意网页跨站修改配置/触发服务注册（CSRF）
-    const isWriteApi = url.pathname.startsWith('/config/api') || url.pathname === '/api/service' || url.pathname === '/api/update' || url.pathname === '/api/fs' || url.pathname.startsWith('/access-dialog/api/') || (url.pathname.startsWith('/bridge/api/') && (req.method === 'POST' || req.method === 'DELETE'))
-    if (isWriteApi && !sameOriginOk(req, req.headers.host)) {
+    // 管理面（能改配置/授予文件权限/注册系统服务/拉起安装程序）：永不跨源，即使在白名单内
+    const adminWriteApi = url.pathname.startsWith('/config/api')
+      || url.pathname === '/api/service'
+      || url.pathname === '/api/update'
+      || url.pathname.startsWith('/access-dialog/api/')
+      || url.pathname.startsWith('/source-allow/api/')
+    // 能力面：跨源访问需在 trustedOrigins 白名单内（桥、文件读写、目录浏览、选择器页面）
+    const capabilityApi = url.pathname.startsWith('/bridge/api/')
+      || url.pathname === '/api/fs'
+      || url.pathname.startsWith('/picker/api/')
+      || url.pathname === '/picker'
+
+    if (adminWriteApi && !adminOriginOk(req, req.headers.host)) {
       logger.error(`[SECURITY] Rejected cross-origin ${req.method} to ${url.pathname} (Origin: ${req.headers.origin})\n`)
-      return sendPlain(res, 403, '403 Forbidden: cross-origin request rejected')
+      return sendPlain(res, 403, '403 Forbidden: cross-origin admin request rejected')
+    }
+
+    if (capabilityApi && !adminOriginOk(req, req.headers.host)
+      && !origins.isTrusted(req.headers.origin, config)) {
+      const r = origins.recordRejected(req.headers.origin)
+      if (r.shouldOpen && r.origin) {
+        const port = config.port || 19527
+        browserOpen.openExternal(`http://127.0.0.1:${port}/source-allow?origin=${encodeURIComponent(r.origin)}`)
+      }
+      logger.error(`[SECURITY] Rejected cross-origin ${req.method} to ${url.pathname} (Origin: ${req.headers.origin}); not in trustedOrigins\n`)
+      return sendPlain(res, 403, '403 Forbidden: origin not in trustedOrigins — approve it at /source-allow')
     }
 
     if (req.method === 'OPTIONS') {
       logger.debug(`[INFO] Handling OPTIONS preflight request\n`)
-      res.writeHead(204, {
+      const preflightHeaders = {
         'access-control-allow-origin': '*',
         'access-control-allow-methods': 'GET, POST, PUT, DELETE, PATCH, OPTIONS',
         'access-control-allow-headers': '*',
-      })
+        'access-control-max-age': '600',
+      }
+      // Private Network Access：公网源访问 127.0.0.1 时，仅对本机来源或已批准来源回此头
+      if (req.headers['access-control-request-private-network'] === 'true'
+        && (adminOriginOk(req, req.headers.host) || origins.isTrusted(req.headers.origin, config))) {
+        preflightHeaders['access-control-allow-private-network'] = 'true'
+      }
+      res.writeHead(204, preflightHeaders)
       return res.end()
     }
 
@@ -140,6 +170,14 @@ function setupRoutes(server, fileServe, proxy, configServe, homeServe, proxyPage
     if (url.pathname.startsWith('/config/api')) {
       logger.debug(`[INFO] Routing to config API handler\n`)
       return configServe(req, res)
+    }
+    if (url.pathname === '/source-guide') {
+      logger.debug(`[INFO] Routing to source guide page\n`)
+      return sourceGuide.serve(req, res, config)
+    }
+    if (url.pathname === '/source-allow' || url.pathname.startsWith('/source-allow/')) {
+      logger.debug(`[INFO] Routing to source allow dialog handler\n`)
+      return sourceAllow.serve(req, res, url)
     }
     if (url.pathname === '/access-guide') {
       logger.debug(`[INFO] Routing to access guide page handler\n`)

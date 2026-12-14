@@ -14,6 +14,7 @@ const CARDS = [
     params: '?mode=open-file&type=png,jpg,webp',
     code: [
       "// 1) 在页面里放一个容器，按需创建 iframe 嵌入选择器",
+      "// 跨源宿主（如 earth.u32.cn）：URL 末尾加 &target=<宿主 origin>，并先在 /source-allow 批准该站点",
       "var box = document.getElementById('picker-box')",
       "var iframe = document.createElement('iframe')",
       "iframe.src = 'http://127.0.0.1:19527/picker?mode=open-file&type=png,jpg,webp'",

@@ -22,6 +22,7 @@ http://127.0.0.1:{{PORT}}/picker?mode=open-file
 | `type` | 逗号/分号分隔扩展名，如 `png,jpg,webp`、`u32-earth-json`、`*.jpg; *.png` | 预置文件类型过滤（含中文类型名下拉）；支持去点写法与 `*.ext` 写法，扩展名可含连字符。`save-file` 模式下据此自动补扩展名，因此该值必须与宿主写盘用的扩展名一致，否则覆盖检测会落在不同路径上 |
 | `allowEmpty` | `1` | open-dir 模式允许空选 |
 | `chrome` | `0` | 隐藏标题栏与外框（嵌入 iframe 时用） |
+| `target` | 宿主 Origin（如 `https://earth.u32.cn`） | 回传 `postMessage` 用此精确 targetOrigin；未传时服务端按 `Referer` 推断嵌入方 origin（仅限本机或已批准站点）兜底，推断失败则只回同源 |
 
 ## 三种模式行为
 
@@ -31,7 +32,11 @@ http://127.0.0.1:{{PORT}}/picker?mode=open-file
 
 ## 回传协议（postMessage）
 
-宿主用 iframe 嵌入（监听 `message`）或 `window.open` 弹窗（读 event 后窗口自动关闭）：
+宿主用 iframe 嵌入（监听 `message`）或 `window.open` 弹窗（读 event 后窗口自动关闭）。
+
+跨源嵌入前提：宿主站点已在 `trustedOrigins` 白名单（见 [access.md](access.md)）。回传目标优先取 URL `target=<宿主 origin>`；缺省时按浏览器 `Referer` 头推断嵌入方 origin，且只接受本机或白名单站点——未批准站点即便弹窗打开 picker，也收不到本地路径；未批准站点同时被 CSP `frame-ancestors` 挡住、picker API 返回 403。若宿主页面 `Referrer-Policy` 剥离了 `Referer`，需在 picker URL 显式带 `target`。
+
+**发送前自检**：picker 页面注入 `targetStatus`（`explicit` / `referer` / `denied` / `missing`）。存在宿主窗口但目标被拒（`denied`）或拿不到宿主线索（`missing`）时，不发 `postMessage`，直接在 picker 弹窗说明原因（未授权来源去 /source-allow 授权；缺 target/Referer 无法识别宿主）。这是因为 `postMessage` 目标不匹配会被浏览器静默丢弃，浏览器不提供失败回调，必须在发送前自行判定。
 
 ```js
 {

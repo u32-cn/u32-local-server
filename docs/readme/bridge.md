@@ -71,6 +71,14 @@ curl -X POST $BASE/bridge/api/send/0f8a… -H "Content-Type: application/json" \
 
 `help` 是必传的协议自述：AI 经 `GET /bridge/api/apps` 读 help 即学会该 App 的指令用法。自研客户端（不走 bridge-client.js）按相同协议实现即可，机制细节见 [桥连接机制](bridge-connection-lifecycle.md)。
 
+## 跨源接入与授权
+
+- **默认只放行本机**：`trustedOrigins` 默认为空，任何外部站点（如 `https://earth.u32.cn`）调 `/bridge/api/**` 都会被 403 拒绝，浏览器常把缺 CORS 头的 403 报成 `No 'Access-Control-Allow-Origin' header`。
+- **授权流程**：外部站点发起请求被拒后，服务端会在节流窗口内自动打开 `/source-allow?origin=<站点>` 授权页；用户点「允许」才把该 Origin 写入 `trustedOrigins`，立即生效。删除来源在 `/config` 页操作。
+- **接入地址**：bridge-client 默认连 `http://127.0.0.1:19527`；改过端口时，用页面 URL 参数 `?bridge=<base>` 或 `window.__U32_BRIDGE_BASE__` 覆盖。
+- **Private Network Access**：公网 HTTPS 页面访问 `127.0.0.1` 属跨私网，预检需 `Access-Control-Allow-Private-Network: true`（服务端仅对本机或已批准来源回此头）；Chrome 还会弹「允许访问本地网络」权限气泡，须用户点允许，程序无法绕过。
+- 引导与测试脚本见 `/source-guide`。
+
 ## HTTP 接口一览
 
 | 方法 | 路径 | 说明 |

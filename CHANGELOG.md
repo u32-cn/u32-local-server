@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+- ✨ 新增跨源站点白名单 `trustedOrigins`（默认空 = 全部拒绝）：外部站点（如 `https://earth.u32.cn`）跨源调用桥、文件读写、目录浏览、选择器页面前，须经 `/source-allow` 授权页由用户点「允许」落盘。被拒后服务端在节流窗口内自动打开授权页（同 origin 10 分钟 / 全局 60 秒）；删除来源在 `/config` 页「可信来源」区块或 `removeSource` 接口完成。授权 token 模型与访问规则对话框一致：服务端生成、只内嵌 HTML、带自定义头、单次消耗 + 10 分钟过期、`frame-ancestors 'self'`；不提供任何直调的 addOrigin 接口
+- 🔒 Origin 分级校验：管理面（配置/授权/服务注册/更新）永不跨源，即使在白名单内也拒绝；能力面（`/bridge/api/**`、`/api/fs`、`/picker/api/**`、`/picker`）仅放行白名单内来源。Host 头固定校验本机回环地址，废弃原 `trustedHosts` 半成品开关（读到即删）
+- 🐛 修复跨源 POST 被 CSRF 同源校验拦下后，403 响应不带 `Access-Control-Allow-Origin` 头，浏览器误报 `No 'Access-Control-Allow-Origin' header is present` 的问题；OPTIONS 预检补 `Access-Control-Max-Age: 600`，并对本机/已批准来源按 Private Network Access 要求回 `Access-Control-Allow-Private-Network: true`
+- 🔒 收紧 picker 回传：`postMessage` 精确 targetOrigin，优先级 `?target=` > 服务端按 Referer 推断注入（仅本机/白名单）> 同源；未授权目标不回传本地路径；CSP `frame-ancestors` 允许 self + 已批准来源。发送前自检：目标被拒（`denied`）或拿不到宿主来源（`missing`）时不发消息、弹窗说明原因，避免浏览器静默丢弃
+- 🐛 `bridge-client.js` 接入地址不再写死 `127.0.0.1:19527`：解析链 `window.__U32_BRIDGE_BASE__` > URL 参数 `?bridge=<base>` > 默认地址，改端口后外部站点可接入
+- ✨ 新增 `/source-guide` 引导页并挂入首页入口：展示当前已批准来源、生成可粘贴到外部站点控制台的测试脚本（列目录 + 注册桥），并说明 PNA 权限气泡与 403 排查；「试用授权流程」按钮弹窗打开 `/source-allow`，授权后轮询已批准列表并展示 diff
+- 📝 文档同步 `docs/readme/{config,fs-api,bridge,bridge-connection-lifecycle,access}.md` 与 `docs/llms.txt`；新增 `test/origins.test.js`（规范化/命中/节流用例通过）
+
 ## [1.14.1] - 2026-12-04
 
 - 🐛 修复 `/picker` `save-file` 模式的扩展名解析：`typeFilterExts` 此前只认 `*.ext` 且正则不含连字符，宿主传去点格式（如 `u32-earth-json`）时解析失败 → 不自动补扩展名 → 同名检测落在「无扩展名路径」上，实际写盘却到「带扩展名路径」，服务端按 `overwrite=false` 返回 409（表现为「不提示覆盖直接报错」）。现兼容 `*.ext` / `.ext` / 去点格式（含 `-`），列表类型过滤同时恢复；`docs/readme/picker.md` 参数说明同步，新增 `test/picker-typefilter.test.mjs`（10 条用例通过）

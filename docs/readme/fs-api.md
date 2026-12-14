@@ -49,4 +49,4 @@ curl -X POST http://127.0.0.1:{{PORT}}/api/fs \
 ## 安全
 
 - 路径权限：允许列表，路径级 只读/读写（`/config` 页面可切换，即时生效）
-- 同源 Origin 校验（浏览器跨站 POST 拒绝；curl/CLI 无 Origin 头放行）+ 仅监听 127.0.0.1
+- Origin 校验：本机回环来源放行；跨源浏览器请求仅在该 Origin 已列入 `trustedOrigins` 时放行，否则 403（可在 `/source-allow` 授权页批准）；curl/CLI 无 Origin 头放行。仅监听 127.0.0.1

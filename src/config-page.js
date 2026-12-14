@@ -1,4 +1,4 @@
-const { loadConfig, saveConfig } = require('./config')
+const { loadConfig, saveConfig, normalizeOrigin, normalizeOrigins } = require('./config')
 const logger = require('./logger')
 const { escapeHtml } = require('./utils')
 const PACKAGE_JSON = require('../package.json')
@@ -21,6 +21,11 @@ function renderPage(config, addr) {
   }).join('')
   const mimeHtml = mimeEntries.map(([ext, type]) =>
     `<div class="rule" data-type="mime" data-ext="${escapeHtml(ext)}"><code>${escapeHtml(ext)}</code><code>${escapeHtml(type)}</code><div class="rule-actions"><button class="del-btn" type="button">删除</button></div></div>`
+  ).join('')
+  const origins = normalizeOrigins(config.trustedOrigins)
+  const originCount = origins.length
+  const originHtml = origins.map(o =>
+    `<div class="rule" data-type="origin" data-origin="${escapeHtml(o)}"><code>${escapeHtml(o)}</code><div class="rule-actions"><button class="del-btn" type="button">删除</button></div></div>`
   ).join('')
 
   return `<!DOCTYPE html>
@@ -139,6 +144,20 @@ function renderPage(config, addr) {
   </div>
 
   <div class="section">
+    <div class="section-title">可信来源 <span class="cnt" id="origin-count">${originCount} 条 · 可删除，新增走授权页</span></div>
+    <div class="rule-list" id="origin-list">
+      ${originHtml || '<div class="empty">空 = 拒绝所有跨源访问</div>'}
+    </div>
+    <div class="add-row"><a class="guide-link" href="./source-guide">接入指引 ↗</a></div>
+    <div class="hint">列表内站点可跨源读写本地文件、接入 AI 桥；列表外一律拒绝。新增来源必须经 /source-allow 授权页点「允许」。</div>
+  </div>
+
+  <div class="section" id="pending-section" hidden>
+    <div class="section-title">待批准来源 <span class="cnt" id="pending-count"></span></div>
+    <div class="rule-list" id="pending-list"></div>
+  </div>
+
+  <div class="section">
     <div class="section-title">MIME 类型 <span class="cnt">${mimeCount} 条 · 覆盖内置默认值</span></div>
     <div class="rule-list scroll">
       ${mimeHtml || '<div class="empty">空，使用内置默认值</div>'}
@@ -205,6 +224,42 @@ async function removeAllow(p, ruleEl) {
     if (cnt) cnt.textContent = document.querySelectorAll('#allow-list .rule').length + ' 条 · 可删除，新增走弹窗'
   }
 }
+// 删除可信来源＝收紧权限，直接删、即时生效，无需用户弹窗授权
+async function removeSource(origin, ruleEl) {
+  const result = await api('POST', { action: 'removeSource', origin })
+  if (result && ruleEl) {
+    ruleEl.remove()
+    const list = ruleEl.parentElement
+    if (!list.querySelector('.rule')) list.innerHTML = '<div class="empty">空 = 拒绝所有跨源访问</div>'
+    const cnt = document.getElementById('origin-count')
+    if (cnt) cnt.textContent = document.querySelectorAll('#origin-list .rule').length + ' 条 · 可删除，新增走授权页'
+  }
+}
+
+// 待批准来源：来自被拒的跨源请求，点「授权」打开 /source-allow 对话框
+async function loadPending() {
+  try {
+    const res = await fetch('./source-allow/api/pending')
+    const data = await res.json()
+    const pending = (data && data.pending) || []
+    const section = document.getElementById('pending-section')
+    const list = document.getElementById('pending-list')
+    const cnt = document.getElementById('pending-count')
+    if (!section || !list) return
+    if (pending.length === 0) { section.hidden = true; return }
+    section.hidden = false
+    cnt.textContent = pending.length + ' 个待批准'
+    list.innerHTML = pending.map(p =>
+      '<div class="rule" data-type="pending" data-origin="' + escapeHtml(p.origin) + '">' +
+        '<code>' + escapeHtml(p.origin) + '</code>' +
+        '<div class="rule-actions"><span class="mode-label">' + p.count + ' 次</span>' +
+        '<button class="btn grant-btn" type="button">授权</button></div>' +
+      '</div>'
+    ).join('')
+  } catch (e) { /* 接口不可用时不影响主配置页 */ }
+}
+loadPending()
+
 async function savePort() {
   const port = parseInt(document.getElementById('port').value)
   if (!validPort(port)) { alert('端口必须是 1-65535 的整数'); return }
@@ -264,7 +319,7 @@ async function removeMime(ext, ruleEl) {
     showRestartNotice()
   }
 }
-// 事件委托：允许列表删除（收紧权限，直接删）+ MIME 删除 + 允许列表「访问」；删除前 confirm 防误删
+// 事件委托：允许列表/可信来源删除（收紧权限，直接删）+ MIME 删除 + 允许列表「访问」+ 待批准「授权」；删除前 confirm 防误删
 document.addEventListener('click', function(e) {
   const del = e.target.closest('.del-btn')
   if (del) {
@@ -275,9 +330,22 @@ document.addEventListener('click', function(e) {
       if (!confirm('确定删除允许目录「' + label + '」吗？删除后该目录（含子目录）将立即无法访问。')) return
       removeAllow(rule.dataset.path, rule)
     }
+    else if (rule.dataset.type === 'origin') {
+      const label = rule.dataset.origin
+      if (!confirm('确定删除可信来源「' + label + '」吗？删除后该站点立即无法访问本地文件与桥。')) return
+      removeSource(label, rule)
+    }
     else if (rule.dataset.type === 'mime') {
       if (!confirm('确定删除 MIME 映射「' + rule.dataset.ext + '」吗？')) return
       removeMime(rule.dataset.ext, rule)
+    }
+    return
+  }
+  const grant = e.target.closest('.grant-btn')
+  if (grant) {
+    const rule = grant.closest('.rule')
+    if (rule && rule.dataset.origin) {
+      window.open('./source-allow?origin=' + encodeURIComponent(rule.dataset.origin), 'u32-source-allow', 'width=560,height=480')
     }
     return
   }
@@ -323,6 +391,21 @@ function handleApi(req, res) {
           'access-control-allow-headers': '*',
         })
         return res.end(JSON.stringify({ ok: true, path: p }))
+      }
+
+      if (data.action === 'removeSource') {
+        // 删除可信来源＝收紧权限，无需弹窗授权，直接删
+        const origin = normalizeOrigin(String(data.origin || '').trim())
+        config.trustedOrigins = normalizeOrigins((config.trustedOrigins || []).filter(o => o !== origin))
+        saveConfig(config)
+        logger.debug(`[CONFIG-API] Removed trusted origin: ${origin}\n`)
+        res.writeHead(200, {
+          'Content-Type': 'application/json',
+          'access-control-allow-origin': '*',
+          'access-control-allow-methods': 'GET, POST, PUT, DELETE, PATCH, OPTIONS',
+          'access-control-allow-headers': '*',
+        })
+        return res.end(JSON.stringify({ ok: true, origin }))
       }
 
       if (data.action === 'addMime') {

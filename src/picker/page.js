@@ -4,7 +4,9 @@
 // 样式 / 图标 / 交互分别由 style.css、icons.svg、client/*.js 承担（资源 URL 由客户端按 location 拼，天然兼容反代前缀）
 
 const { escapeHtml } = require('../utils')
+const { normalizeOrigins } = require('../config')
 const { getRoots } = require('./api')
+const logger = require('../logger')
 
 // 三种模式：打开文件 / 选择文件夹 / 另存为
 const MODES = {
@@ -24,6 +26,46 @@ function parseOptions(url) {
   }
 }
 
+// 从 Referer 头取嵌入方 origin（iframe 父页面 / 弹窗 opener）。
+// 宿主未显式传 ?target= 时用它兜底回传目标；解析失败返回空串（前端退同源）。
+function refererOrigin(referer) {
+  if (!referer) return ''
+  try {
+    return new URL(referer).origin
+  } catch {
+    return ''
+  }
+}
+
+const LOCAL_HOSTNAMES = ['127.0.0.1', 'localhost', '::1', '[::1]']
+
+function isLocalOrTrusted(origin, trusted) {
+  if (!origin) return false
+  if (trusted.includes(origin)) return true
+  try {
+    return LOCAL_HOSTNAMES.includes(new URL(origin).hostname)
+  } catch { return false }
+}
+
+// 判定回传目标及其来源状态：
+//   explicit  URL ?target= 命中本机/白名单
+//   referer   Referer 推断命中本机/白名单
+//   denied    候选来源是未授权站点，被拒（附原始来源供前端报错）
+//   missing   既无 target 也无 Referer，拿不到宿主线索
+function classifyTarget(rawTarget, refOrigin, trusted) {
+  if (rawTarget) {
+    return isLocalOrTrusted(rawTarget, trusted)
+      ? { origin: rawTarget, status: 'explicit', deniedOrigin: '' }
+      : { origin: '', status: 'denied', deniedOrigin: rawTarget }
+  }
+  if (refOrigin) {
+    return isLocalOrTrusted(refOrigin, trusted)
+      ? { origin: refOrigin, status: 'referer', deniedOrigin: '' }
+      : { origin: '', status: 'denied', deniedOrigin: refOrigin }
+  }
+  return { origin: '', status: 'missing', deniedOrigin: '' }
+}
+
 function serve(req, res, config) {
   if (req.method !== 'GET') {
     res.writeHead(405, { 'Content-Type': 'text/plain; charset=utf-8' })
@@ -31,7 +73,21 @@ function serve(req, res, config) {
   }
   const url = new URL(req.url, `http://${req.headers.host}`)
   const opts = parseOptions(url)
-  res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
+  // 允许嵌入方：本机 + trustedOrigins 内站点；未授权站点被 frame-ancestors 挡住
+  const origins = normalizeOrigins(config && config.trustedOrigins)
+  const rawTarget = url.searchParams.get('target') || ''
+  const refOrigin = refererOrigin(req.headers.referer)
+  const target = classifyTarget(rawTarget, refOrigin, origins)
+  opts.targetOrigin = target.origin
+  opts.targetStatus = target.status
+  opts.deniedOrigin = target.deniedOrigin
+  logger.info(`[PICKER] target=${target.status} referer=${req.headers.referer || '(none)'} queryTarget=${rawTarget || '(none)'}\n`)
+  // frame-ancestors 语法：关键字带引号，origin 裸写（不能包引号）
+  const frameAncestors = "'self'" + (origins.length ? ' ' + origins.join(' ') : '')
+  res.writeHead(200, {
+    'Content-Type': 'text/html; charset=utf-8',
+    'Content-Security-Policy': `frame-ancestors ${frameAncestors}`,
+  })
   res.end(renderPage(config, opts))
 }
 
@@ -48,6 +104,9 @@ function renderPage(config, opts) {
     canType: m.canType,
     dirOnly: m.dirOnly,
     roots: getRoots(config),
+    targetOrigin: opts.targetOrigin || '',
+    targetStatus: opts.targetStatus || 'missing',
+    deniedOrigin: opts.deniedOrigin || '',
   }
   // 注入 JSON：转义 </ 防止提前结束脚本；< 转义为 \u003c 同样有效
   const cfgJson = JSON.stringify(cfg).replace(/</g, '\\u003c')

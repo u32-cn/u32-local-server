@@ -21,6 +21,37 @@ function resolvePath(p) {
   return result
 }
 
+// 规范化 Origin：只接受 http/https + host[:port]，拒绝 path/query/hash/通配/尾斜杠；
+// 返回小写、去尾斜杠后的标准形式，非法返回 null。供配置加载与授权页共用。
+function normalizeOrigin(raw) {
+  if (typeof raw !== 'string') return null
+  const s = raw.trim().toLowerCase()
+  if (!s) return null
+  let u
+  try { u = new URL(s) } catch { return null }
+  if (!['http:', 'https:'].includes(u.protocol)) return null
+  if (u.pathname !== '/' && u.pathname !== '') return null
+  if (u.search || u.hash) return null
+  const host = u.hostname
+  if (!host || host.includes('*')) return null
+  const port = u.port ? ':' + u.port : ''
+  return u.protocol + '//' + host + port
+}
+
+// 规范化 trustedOrigins 数组：去重、丢弃非法条目
+function normalizeOrigins(list) {
+  if (!Array.isArray(list)) return []
+  const seen = new Set()
+  const out = []
+  for (const item of list) {
+    const o = normalizeOrigin(item)
+    if (!o || seen.has(o)) continue
+    seen.add(o)
+    out.push(o)
+  }
+  return out
+}
+
 function getDefaultConfig() {
   return {
     port: 19527,
@@ -78,6 +109,9 @@ function getDefaultConfig() {
         maxTotalBytes: 1024 * 1024 * 1024,     // 目录总量上限（超限 LRU 驱逐）
       }
     },
+    // 可信网页来源（Origin）白名单：列表内的站点可跨源调用桥 /api/fs /picker/api；
+    // 列表外一律 403。默认空 = 拒绝所有跨源。Host 校验固定本机三地址，不做配置。
+    trustedOrigins: [],
     proxy: {}
   }
 }
@@ -128,6 +162,19 @@ function loadConfig() {
     saveConfig(raw)
     logger.info(`[CONFIG] Removed deprecated file.write switch (write permission now per-path)\n`)
   }
+  // trustedHosts 已废弃（Host 校验固定本机三地址）：读到即删；trustedOrigins 规范化
+  let migrated = false
+  if (raw.trustedHosts !== undefined) {
+    delete raw.trustedHosts
+    migrated = true
+    logger.info(`[CONFIG] Dropped deprecated trustedHosts (Host check is fixed to loopback)\n`)
+  }
+  const origins = normalizeOrigins(raw.trustedOrigins)
+  if (JSON.stringify(origins) !== JSON.stringify(raw.trustedOrigins)) {
+    migrated = true
+  }
+  raw.trustedOrigins = origins
+  if (migrated) saveConfig(raw)
   return raw
 }
 
@@ -163,4 +210,4 @@ function getLiveConfig() {
   }
 }
 
-module.exports = { loadConfig, saveConfig, resolveConfig, resolvePath, getLiveConfig, CONFIG_FILE, CONFIG_DIR, getDefaultConfig }
+module.exports = { loadConfig, saveConfig, resolveConfig, resolvePath, getLiveConfig, CONFIG_FILE, CONFIG_DIR, getDefaultConfig, normalizeOrigin, normalizeOrigins }

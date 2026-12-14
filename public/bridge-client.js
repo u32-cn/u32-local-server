@@ -5,9 +5,16 @@
   'use strict'
 
   const BASE = (function () {
-    // 脚本从 u32-local-server 加载时用同源；否则默认本机服务地址
+    // 脚本从 u32-local-server 加载时用同源；否则按 注入变量 > URL 参数 > 默认地址 解析
     try {
       if (global.location && /127\.0\.0\.1|localhost|::1|\[::1\]/.test(global.location.host)) return ''
+    } catch (e) {}
+    try {
+      if (global.__U32_BRIDGE_BASE__) return String(global.__U32_BRIDGE_BASE__).replace(/\/+$/, '')
+      if (global.location) {
+        const q = new URL(global.location.href).searchParams.get('bridge')
+        if (q) return q.replace(/\/+$/, '')
+      }
     } catch (e) {}
     return 'http://127.0.0.1:19527'
   })()

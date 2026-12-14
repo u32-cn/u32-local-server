@@ -56,7 +56,7 @@ curl -s $BASE/status/api | node -e "let s='';process.stdin.on('data',d=>s+=d).on
 
 ## 安全
 
-- 页面与接口只由 `127.0.0.1` 上的服务提供，沿用全局 Host 白名单（防 DNS rebinding）
+- 页面与接口只由 `127.0.0.1` 上的服务提供，Host 头固定校验本机回环地址（防 DNS rebinding，不可配置域名）
 - **不采集任何敏感信息**：环境变量、磁盘卷容量、主机名、用户名、uid/gid、家目录、网络接口（IP/掩码/MAC）一律不读取、不输出
 - 输出中的所有路径都经 `maskPath()` 处理，家目录前缀替换为 `~`（如 `~/.u32-local-server/config/main.json`）；最近请求列表里的路径同样脱敏
 - 程序自身路径（入口脚本/包根目录/工作目录）按设计保留，用于排查部署问题

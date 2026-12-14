@@ -114,10 +114,28 @@ function buildFileUrl(p) {
   return new URL('file/' + enc.join('/'), location.href).href
 }
 
+// 回传目标由服务端判定后注入（explicit/referer=可信，denied/missing=不可回传）。
+function getTargetOrigin() {
+  return cfg.targetOrigin || location.origin
+}
+
+// 发送前自检：有宿主窗口但目标不可信时，不发消息，直接弹窗说明原因。
+// （postMessage 目标不匹配会被浏览器静默丢弃，浏览器不提供失败回调，必须在发送前自己判。）
+function targetGuard() {
+  if (cfg.targetStatus === 'denied') {
+    return { ok: false, icon: 'warning', message: `宿主来源 ${cfg.deniedOrigin} 未在可信列表，结果未回传。\n请到 /source-allow 授权后再试。` }
+  }
+  if (cfg.targetStatus === 'missing') {
+    return { ok: false, icon: 'info', message: '未识别到宿主来源（未传 target 且无 Referer），结果未回传。' }
+  }
+  return { ok: true }
+}
+
 function post(payload) {
-  if (window.parent && window.parent !== window) window.parent.postMessage(payload, '*')
+  const target = getTargetOrigin()
+  if (window.parent && window.parent !== window) window.parent.postMessage(payload, target)
   if (window.opener) {
-    window.opener.postMessage(payload, '*')
+    window.opener.postMessage(payload, target)
     window.close()
   }
 }
@@ -134,12 +152,18 @@ function emitSelect(item, overwrite) {
     showMessage('未检测到宿主窗口，选择结果：\n' + item.path, { icon: 'info' })
     return
   }
+  const g = targetGuard()
+  if (!g.ok) {
+    showMessage(g.message, { icon: g.icon })
+    return
+  }
   post(payload)
 }
 
 function cancel() {
   if (hasHost()) {
-    post({ source: 'u32-picker', action: 'cancel', mode: cfg.mode })
+    const g = targetGuard()
+    if (g.ok) post({ source: 'u32-picker', action: 'cancel', mode: cfg.mode })
     return
   }
   // 独立打开（无宿主）：尽力关闭自身标签页，浏览器不允许时静默失败
