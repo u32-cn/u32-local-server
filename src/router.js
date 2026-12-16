@@ -314,9 +314,23 @@ function setupRoutes(server, fileServe, proxy, configServe, homeServe, proxyPage
       res.writeHead(200, { 'Content-Type': contentType })
       return res.end(content)
     }
+    if (url.pathname.startsWith('/readme/')) {
+      // 文档直链：Pages 站点根目录就是 docs/，对应 /readme/<name>.md；本地伺服同一路径，
+      // 这样 docs/llms.txt 里的 /readme/*.md 一份链接在 Pages 与本地都可用
+      const basename = path.basename(url.pathname)
+      if (!basename.endsWith('.md')) {
+        return sendPlain(res, 404, '404 Not Found')
+      }
+      const content = seaAssets.readAsset(path.join('docs', 'readme', basename), path.join(__dirname, '..'))
+      if (content === null) {
+        return sendPlain(res, 404, '404 Not Found')
+      }
+      res.writeHead(200, { 'Content-Type': 'text/markdown; charset=utf-8' })
+      return res.end(content)
+    }
     if (url.pathname.startsWith('/docs/readme/')) {
-      // 阅读页 reader.html 的 fetch 目标（Pages 站点同路径）：功能文档 docs/readme/*.md
-      // 该目录同时是 GitHub Pages 站点的文档源，改一处两边生效，供 llms.txt 引用
+      // 阅读页 reader.html 的 fetch 目标（/docs/reader.html 下相对路径 ./readme/*.md）：功能文档 docs/readme/*.md
+      // 该目录同时是 GitHub Pages 站点的文档源，改一处两边生效
       const basename = path.basename(url.pathname)
       if (!basename.endsWith('.md')) {
         return sendPlain(res, 404, '404 Not Found')
