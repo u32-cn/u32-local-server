@@ -3,7 +3,7 @@
 ; 需先运行 node scripts/build-icon.js 和 node scripts/build-sea.js
 
 #define AppName "u32-local-server"
-#define AppVersion "1.14.0"
+#define AppVersion "1.15.0"
 #define AppPublisher "vtxf"
 #define AppExeName "u32-ls.exe"
 #define AppDir "{userpf}\u32-local-server"
@@ -192,5 +192,8 @@ Filename: "{app}\{#AppExeName}"; Parameters: "launch"; Flags: runhidden; \
   Description: "启动服务与托盘图标"; StatusMsg: "Starting service and tray..."
 
 [UninstallRun]
-; 托盘是独立进程，卸载时只清理注册表；托盘进程可用菜单「退出托盘」结束
+; 先停服务、结束托盘，再清理注册表：正在运行的 exe 无法被删除，不先停掉会静默留下旧进程和文件。
+; 顺序即执行顺序；stop / tray-stop 均按 PID 精确结束，未运行时无副作用。
+Filename: "{app}\{#AppExeName}"; Parameters: "stop"; Flags: runhidden; RunOnceId: "U32LSStop"
+Filename: "{app}\{#AppExeName}"; Parameters: "tray-stop"; Flags: runhidden; RunOnceId: "U32LSTrayStop"
 Filename: "{app}\{#AppExeName}"; Parameters: "unregister"; Flags: runhidden; RunOnceId: "U32LSUnregister"
