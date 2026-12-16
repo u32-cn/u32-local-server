@@ -43,6 +43,123 @@ Type: files; Name: "{group}\u32-local-server 系统托盘.lnk"
 Type: files; Name: "{autodesktop}\u32-local-server.lnk"
 
 [Code]
+// 用户 PATH 写入/移除：
+// - 安装完成（ssPostInstall）把 {app} 前置进 HKCU\Environment\Path，命令行 u32-ls 优先命中 exe 版（在 npm shim 之前）
+// - 卸载完成（usPostUninstall）按条目精确移除（含历史版本遗留的末尾条目）
+// - 写回一律用 REG_EXPAND_SZ：用户 PATH 通常是 REG_EXPAND_SZ，写成 REG_SZ 会让 %USERPROFILE% 之类变量失效
+const
+  EnvKey = 'Environment';
+  PathValName = 'Path';
+
+function NormalizePathEntry(S: String): String;
+begin
+  S := Trim(S);
+  if (Length(S) >= 2) and (S[1] = '"') and (S[Length(S)] = '"') then
+    S := Copy(S, 2, Length(S) - 2);
+  while (Length(S) > 3) and (S[Length(S)] = '\') do
+    S := Copy(S, 1, Length(S) - 1);
+  Result := LowerCase(S);
+end;
+
+function PathListContains(PathList, Dir: String): Boolean;
+var
+  Rest, Entry: String;
+  P: Integer;
+begin
+  Result := False;
+  Rest := PathList;
+  while Rest <> '' do
+  begin
+    P := Pos(';', Rest);
+    if P = 0 then
+    begin
+      Entry := Rest;
+      Rest := '';
+    end
+    else
+    begin
+      Entry := Copy(Rest, 1, P - 1);
+      Rest := Copy(Rest, P + 1, Length(Rest) - P);
+    end;
+    if (Entry <> '') and (NormalizePathEntry(Entry) = NormalizePathEntry(Dir)) then
+    begin
+      Result := True;
+      Exit;
+    end;
+  end;
+end;
+
+function PathListWithout(PathList, Dir: String): String;
+var
+  Rest, Entry: String;
+  P: Integer;
+begin
+  Result := '';
+  Rest := PathList;
+  while Rest <> '' do
+  begin
+    P := Pos(';', Rest);
+    if P = 0 then
+    begin
+      Entry := Rest;
+      Rest := '';
+    end
+    else
+    begin
+      Entry := Copy(Rest, 1, P - 1);
+      Rest := Copy(Rest, P + 1, Length(Rest) - P);
+    end;
+    if (Entry <> '') and (NormalizePathEntry(Entry) <> NormalizePathEntry(Dir)) then
+    begin
+      if Result <> '' then
+        Result := Result + ';';
+      Result := Result + Entry;
+    end;
+  end;
+end;
+
+procedure AddToUserPath(Dir: String);
+var
+  PathVal: String;
+begin
+  if not RegQueryStringValue(HKCU, EnvKey, PathValName, PathVal) then
+    PathVal := '';
+  if PathListContains(PathVal, Dir) then
+    Exit;
+  if PathVal <> '' then
+    PathVal := Dir + ';' + PathVal
+  else
+    PathVal := Dir;
+  RegWriteExpandStringValue(HKCU, EnvKey, PathValName, PathVal);
+end;
+
+procedure RemoveFromUserPath(Dir: String);
+var
+  PathVal, NewVal: String;
+begin
+  if not RegQueryStringValue(HKCU, EnvKey, PathValName, PathVal) then
+    Exit;
+  if not PathListContains(PathVal, Dir) then
+    Exit;
+  NewVal := PathListWithout(PathVal, Dir);
+  if NewVal = '' then
+    RegDeleteValue(HKCU, EnvKey, PathValName)
+  else
+    RegWriteExpandStringValue(HKCU, EnvKey, PathValName, NewVal);
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep = ssPostInstall then
+    AddToUserPath(ExpandConstant('{app}'));
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  if CurUninstallStep = usPostUninstall then
+    RemoveFromUserPath(ExpandConstant('{app}'));
+end;
+
 // 升级前停服务与托盘：exe 被占用会导致覆盖安装 EBUSY 失败（自动升级链路的必经步骤）。
 // 停服务用已装 exe 的 stop 命令；托盘先通知退出（wmic 查 PID 不可靠，直接 taskkill powershell 宿主），
 // 失败不阻断安装（首次安装本就无服务/托盘）。
@@ -61,7 +178,7 @@ begin
 end;
 
 [Icons]
-; 单一入口：open = 启动服务（幂等）+ 打开浏览器首页；服务已在跑则直接开页面。不写 PATH
+; 单一入口：open = 启动服务（幂等）+ 打开浏览器首页；服务已在跑则直接开页面。用户 PATH 由 [Code] 写入/移除
 ; 桌面快捷方式：{autodesktop} 在 PrivilegesRequired=lowest 下为当前用户桌面，无 UAC
 Name: "{group}\u32-local-server"; Filename: "{app}\{#AppExeName}"; Parameters: "open"; IconFilename: "{app}\resources\ls.ico"
 Name: "{autodesktop}\u32-local-server"; Filename: "{app}\{#AppExeName}"; Parameters: "open"; IconFilename: "{app}\resources\ls.ico"

@@ -1,0 +1,181 @@
+& {
+  # u32-local-server Windows 一行安装脚本（供 irm ... | iex 内存执行）
+  # 文件名用 .txt：文档站对其返回 text/plain; charset=utf-8，Windows PowerShell 5.1 的 irm 能正确解码中文；
+  # 若命名 .ps1，Pages 的 Content-Type 不确定（可能无 charset / 非文本），5.1 下会乱码甚至被当成二进制。
+  # 只支持安装最新版：元数据取自动更新同一来源 https://u32-local-server.u32.cn/data/win/latest.yml
+  # 流程：检查管理员会话 → 取 latest.yml → 已是最新则跳过 → 停服务/托盘 → 下载并校验 SHA256
+  #       → 静默安装（Inno Setup，per-user）→ 校验版本与端口 → 刷新当前会话 PATH → 提示 npm 版冲突
+
+  $ErrorActionPreference = 'Stop'
+  try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 } catch {}
+
+  $Base = 'https://u32-local-server.u32.cn'
+  $InstallDir = Join-Path $env:LOCALAPPDATA 'Programs\u32-local-server'
+  $Exe = Join-Path $InstallDir 'u32-ls.exe'
+  $Port = 19527
+
+  # 0) 拒绝管理员会话：per-user 包在提权会话里会把 HKCU / {userpf} 指到管理员上下文
+  $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole(
+    [Security.Principal.WindowsBuiltInRole]::Administrator)
+  if ($isAdmin) { throw '请使用普通用户（非管理员）的 PowerShell 运行本安装命令' }
+
+  # 1) 取最新版元数据（latest.yml 是简单 YAML，按行正则解析，避免依赖 YAML 模块）
+  $yml = [string](Invoke-WebRequest -Uri "$Base/data/win/latest.yml" -UseBasicParsing -TimeoutSec 30).Content
+  $version = $null
+  $sha = $null
+  $relPath = $null
+  if ($yml -match '(?m)^version:\s*([0-9]+(?:\.[0-9]+)+)') { $version = $Matches[1] }
+  if ($yml -match '(?m)^\s*sha256:\s*([0-9a-fA-F]{64})') { $sha = $Matches[1] }
+  if ($yml -match '(?m)^path:\s*(\S+)') { $relPath = $Matches[1] }
+  if ((-not $version) -or (-not $sha) -or (-not $relPath)) { throw 'latest.yml 解析失败：缺少 version / sha256 / path' }
+  $relPath = $relPath.TrimStart('/')
+  if ($relPath -match '^[a-zA-Z][a-zA-Z0-9+.-]*://') { throw "latest.yml 的 path 不应是外链：$relPath" }
+  $url = "$Base/$relPath"
+
+  # 2) 已是最新且 PATH 已含安装目录则跳过（版本号读自 exe 自身输出；SEA exe 的文件版本信息是 Node 运行时版本，不可用）
+  $cur = $null
+  if (Test-Path -LiteralPath $Exe) {
+    try {
+      $out = [string](& $Exe -v 2>$null)
+      if ($out -match '([0-9]+\.[0-9]+\.[0-9]+)') { $cur = $Matches[1] }
+    } catch {}
+  }
+  $userPath = [string][Environment]::GetEnvironmentVariable('Path', 'User')
+  $inPath = $false
+  foreach ($entry in ($userPath -split ';')) {
+    $e = $entry.Trim().Trim('"').TrimEnd('\')
+    if ($e -and ($e -ieq $InstallDir.TrimEnd('\'))) { $inPath = $true; break }
+  }
+  if (($cur -eq $version) -and $inPath) {
+    $npmPkgSkip = Join-Path $env:APPDATA 'npm\node_modules\u32-local-server'
+    if (Test-Path -LiteralPath $npmPkgSkip) {
+      Write-Warning "检测到 npm 全局版（$npmPkgSkip）。如需清理旧版请运行：npm uninstall -g u32-local-server"
+    }
+    Write-Host "u32-local-server $version 已安装且 PATH 已配置，跳过。命令：u32-ls --help"
+    return
+  }
+
+  # 3) 停服务与托盘（npm 版与 exe 版共用端口与 PID 文件，两条命令都试一次；幂等）
+  $stopTargets = @()
+  if (Test-Path -LiteralPath $Exe) { $stopTargets += $Exe }
+  $cmd = Get-Command u32-ls -ErrorAction SilentlyContinue | Select-Object -First 1
+  if ($cmd -and $cmd.Source) {
+    $dup = $false
+    foreach ($t in $stopTargets) { if ($t -ieq $cmd.Source) { $dup = $true } }
+    if (-not $dup) { $stopTargets += $cmd.Source }
+  }
+  foreach ($t in $stopTargets) {
+    try { & $t stop *> $null } catch {}
+    try { & $t tray-stop *> $null } catch {}
+  }
+  $deadline = (Get-Date).AddSeconds(20)
+  while ((Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue) -and ((Get-Date) -lt $deadline)) {
+    Start-Sleep -Milliseconds 300
+  }
+  if (Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue) {
+    throw "端口 $Port 仍被占用，已中止安装。请先停止占用该端口的程序（可尝试 u32-ls stop）"
+  }
+
+  # 4) 下载安装包并校验 SHA256
+  $setup = Join-Path $env:TEMP ("u32-local-server-setup-$version.exe")
+  $oldProgress = $ProgressPreference
+  try {
+    $ProgressPreference = 'SilentlyContinue'
+    Invoke-WebRequest -Uri $url -OutFile $setup -UseBasicParsing -TimeoutSec 300
+  } finally {
+    $ProgressPreference = $oldProgress
+  }
+  $actual = ''
+  try {
+    $actual = (Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash
+  } catch {
+    Remove-Item -LiteralPath $setup -Force -ErrorAction SilentlyContinue
+    throw
+  }
+  if ($actual -ne $sha.ToUpperInvariant()) {
+    Remove-Item -LiteralPath $setup -Force -ErrorAction SilentlyContinue
+    throw "SHA256 校验失败：期望 $($sha.ToUpperInvariant())，实际 $actual（安装包未执行）"
+  }
+
+  # 5) 静默安装（Inno Setup per-user：不弹 UAC；安装器负责停旧版、覆盖安装、注册自启/托盘、写入用户 PATH）
+  $code = -1
+  try {
+    $p = Start-Process -FilePath $setup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-' -Wait -PassThru
+    $code = $p.ExitCode
+  } finally {
+    Remove-Item -LiteralPath $setup -Force -ErrorAction SilentlyContinue
+  }
+  if ($code -ne 0) { throw "安装器退出码 $code，安装未完成" }
+
+  # 6) 校验：文件存在 + 版本号（读 exe 自身输出，不用 Get-Command，避免命中 npm shim）
+  if (-not (Test-Path -LiteralPath $Exe)) { throw "安装后未找到 $Exe" }
+  $newVer = $null
+  try {
+    $out2 = [string](& $Exe -v 2>$null)
+    if ($out2 -match '([0-9]+\.[0-9]+\.[0-9]+)') { $newVer = $Matches[1] }
+  } catch {}
+  if ($newVer -ne $version) { throw "安装后版本校验失败：期望 $version，实际 $newVer" }
+
+  # 安装器 [Run] 的 launch 是异步的，轮询等端口监听
+  $deadline = (Get-Date).AddSeconds(30)
+  while (-not (Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue) -and ((Get-Date) -lt $deadline)) {
+    Start-Sleep -Milliseconds 500
+  }
+  $listening = [bool](Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue)
+
+  # 7) 确保用户 PATH 含安装目录并置前（新版安装器已写入；这里兜底旧版安装器并纠正顺序）
+  #    直接操作注册表并保持原值类型（REG_EXPAND_SZ 不降级为 REG_SZ，%VAR% 条目不受损）
+  try {
+    $envKey = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment', $true)
+    if ($envKey) {
+      $raw = ''
+      $kind = [Microsoft.Win32.RegistryValueKind]::ExpandString
+      if ($envKey.GetValueNames() -contains 'Path') {
+        $kind = $envKey.GetValueKind('Path')
+        $raw = [string]$envKey.GetValue('Path', '', [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+      }
+      $parts = @()
+      foreach ($entry in ($raw -split ';')) {
+        $e = $entry.Trim().Trim('"').TrimEnd('\')
+        if ($e -and ($e -ine $InstallDir.TrimEnd('\'))) { $parts += $entry }
+      }
+      $newVal = (@($InstallDir) + $parts) -join ';'
+      if ($newVal -ne $raw) {
+        if ($kind -eq [Microsoft.Win32.RegistryValueKind]::String) {
+          $envKey.SetValue('Path', $newVal, [Microsoft.Win32.RegistryValueKind]::String)
+        } else {
+          $envKey.SetValue('Path', $newVal, [Microsoft.Win32.RegistryValueKind]::ExpandString)
+        }
+      }
+      $envKey.Close()
+    }
+  } catch {
+    Write-Warning "写入用户 PATH 失败：$($_.Exception.Message)"
+  }
+
+  # 当前会话刷新 PATH（安装目录置前，优先于 npm shim）；并广播 WM_SETTINGCHANGE 让资源管理器派生的新终端立即生效
+  $env:Path = $InstallDir + ';' + $env:Path
+  try {
+    if (-not ('U32Ls.Native' -as [type])) {
+      Add-Type -Namespace U32Ls -Name Native -MemberDefinition @'
+[DllImport("user32.dll", CharSet = CharSet.Unicode)]
+public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wParam, string lParam, uint fuFlags, uint uTimeout, out UIntPtr lpdwResult);
+'@
+    }
+    $res = [UIntPtr]::Zero
+    [void][U32Ls.Native]::SendMessageTimeout([IntPtr]0xffff, 0x1A, [UIntPtr]::Zero, 'Environment', 2, 5000, [ref]$res)
+  } catch {}
+
+  # 8) npm 全局版并存时只警告，不自动卸载
+  $npmPkg = Join-Path $env:APPDATA 'npm\node_modules\u32-local-server'
+  if (Test-Path -LiteralPath $npmPkg) {
+    Write-Warning "检测到 npm 全局版（$npmPkg）。安装目录已置前于用户 PATH，新开终端后 u32-ls 会命中 exe 版；如需清理旧版请运行：npm uninstall -g u32-local-server"
+  }
+
+  Write-Host ''
+  Write-Host "u32-local-server $version 已安装：$Exe"
+  if (-not $listening) {
+    Write-Warning "服务尚未监听 $Port，可稍候重试或执行 u32-ls launch；日志见 ~/.u32-local-server/logs"
+  }
+  Write-Host '已写入用户 PATH（新开终端生效；当前窗口已可用）。命令：u32-ls --help'
+}

@@ -54,7 +54,7 @@ u32-local-server 把这层授权移到服务端，一次配置、长期可用：
 - 🎨 **可视化配置** - Web 界面管理端口、MIME 类型；允许列表可直接删除、拒绝列表只读（新增走 `u32-ls access`）
 - 🚀 **开机自启** - 注册为系统服务（Windows 注册表 Run 键 / Linux systemd）
 - 📋 **右键菜单** - Windows 集成文件/文件夹右键菜单
-- 🖥️ **免 Node 安装包（仅 Windows）** - 单文件 exe 自带 Node 运行时，约 24MB 安装包，双击安装、不写 PATH、无需装 Node；macOS/Linux 无安装包，用 npm 版
+- 🖥️ **免 Node 安装包（仅 Windows）** - 单文件 exe 自带 Node 运行时，约 24MB 安装包，PowerShell 一行命令 `irm https://u32-local-server.u32.cn/install.txt | iex` 安装（也可下载 setup 双击），写用户 PATH、无需装 Node；macOS/Linux 无安装包，用 npm 版
 - 🔔 **系统托盘（Windows）** - 通知区域图标，按服务状态置灰/激活，右键启动/停止/查看网页/退出（查看网页不启动服务）
 - 📺 **目录浏览** - 美观的目录列表页面
 - 🔁 **反向代理友好** - 页面全部使用相对链接，可直接挂到 Nginx 子路径
@@ -73,13 +73,20 @@ npm install -g u32-local-server
 
 > **注意确认 npm 属于你自己的环境**：`npm i -g` 必须落到你自己的 npm 全局目录。若在 AI 工具（WorkBuddy / Cursor 等）的托管终端里执行，`npm` 可能指向该工具自带的 node 运行时（prefix 形如 `C:\Users\<你>\.workbuddy\binaries\node\versions\<版本>-<构建>`），装在那里只有该工具会话能用，你自己的终端、资源管理器、计划任务都会 `u32-ls: command not found`。装前先跑 `npm config get prefix` 确认；落点不对就用系统 node 的 npm 显式安装：`"C:\Program Files\nodejs\npm.cmd" i -g u32-local-server`。
 
-**Windows 免 Node 方案**：从 [GitHub Releases](https://github.com/u32-cn/u32-local-server/releases/latest) 下载 `u32-local-server-setup-<版本>.exe` 双击安装。exe 用 Node SEA 把源码与运行时打成单文件，自带 Node，目标机器无需装 Node。
+**Windows 免 Node 方案（一行安装）**：在 PowerShell 执行：
 
-- 装到 `%LOCALAPPDATA%\Programs\u32-local-server`（用户目录，`lowest` 权限，不弹 UAC）；**不写 PATH**
+```powershell
+irm https://u32-local-server.u32.cn/install.txt | iex
+```
+
+脚本会读取 `latest.yml` 取最新版 → 下载 `u32-local-server-setup-<版本>.exe` → 校验 SHA256 → 静默安装 → 校验版本并等待服务启动 → 刷新用户 PATH（安装目录置前）。只装最新版，不做版本钉选；脚本下载进内存执行，不落盘。也可从 [GitHub Releases](https://github.com/u32-cn/u32-local-server/releases/latest) 手动下载 setup 双击安装。exe 用 Node SEA 把源码与运行时打成单文件，自带 Node，目标机器无需装 Node。
+
+- 装到 `%LOCALAPPDATA%\Programs\u32-local-server`（用户目录，`lowest` 权限，不弹 UAC）；安装器把安装目录**前置写入用户 PATH**（保留 `REG_EXPAND_SZ` 类型），卸载时自动移除 → 新开终端可直接使用 `u32-ls`
 - 开始菜单**唯一** `u32-local-server` 快捷方式，点击执行 `u32-ls launch`：启动服务 + 拉起托盘（幂等，重复点不会起第二份）
 - 安装时自动 `register`（HKCU 开机自启 + 右键菜单）并 `launch`；托盘图标按服务状态切换：运行中=红 LS、未运行=灰 LS，右键启动/停止/查看网页/退出，查看网页只开浏览器不启动服务
+- 若同时装过 npm 全局版，脚本只警告不自动卸载；安装目录在 PATH 中置前，新终端 `u32-ls` 命中 exe 版，旧版可自行 `npm uninstall -g u32-local-server`
 - 安装包约 24MB（exe 本体 ~85MB，Inno Setup LZMA2 压缩）；服务端功能与 npm 版完全一致
-- exe 未签名，首次运行 SmartScreen 可能提示，选「仍要运行」
+- exe 未签名，首次运行 SmartScreen 可能提示，选「更多信息 → 仍要运行」
 - 详见 [docs/readme/installation.md](docs/readme/installation.md)
 
 ### 启动服务器

@@ -4,7 +4,7 @@
 
 ## 按系统选方案（先看这里）
 
-- **Windows**：优先用免 Node 安装包，见下方 [免 Node 安装包（Windows）](#免-node-安装包windows)。自带运行时，双击即装，无需装 Node。
+- **Windows**：优先用免 Node 安装包，见下方 [免 Node 安装包（Windows）](#免-node-安装包windows)（推荐 PowerShell 一行命令安装）。自带运行时，无需装 Node。
 - **macOS / Linux**：**没有安装包**，只能用下方的 npm 安装（需 Node.js ≥ 18）。不要找 .dmg / .pkg / .deb / AppImage，本项目不出这些包。
 
 ## 前置
@@ -48,7 +48,30 @@ npm config get prefix
 
 ## 免 Node 安装包（Windows）
 
-不需要装 Node，下载安装包双击安装（约 24MB，未签名，SmartScreen 提示选「仍要运行」）。
+不需要装 Node，也未做代码签名（SmartScreen 提示选「更多信息 → 仍要运行」）。
+
+### 一行安装（推荐）
+
+在**普通用户（非管理员）**的 PowerShell 中执行：
+
+```powershell
+irm https://u32-local-server.u32.cn/install.txt | iex
+```
+
+脚本（`https://u32-local-server.u32.cn/install.txt`，随文档站发布）内存执行、不落盘，只安装最新版：
+
+1. 管理员会话直接拒绝（per-user 包需普通用户上下文）
+2. GET 版本元数据 <https://u32-local-server.u32.cn/data/win/latest.yml>（与自动更新同一来源），解析 `version` / `sha256` / `path`
+3. 若 exe 已是该版本且用户 PATH 已含安装目录 → 提示跳过
+4. 停旧服务与托盘（exe 版 / npm 版都试），等端口 19527 释放，20 秒仍被占用则中止
+5. 从同域直链 `https://u32-local-server.u32.cn/download/win/<文件名>` 下载安装包到临时目录，校验 SHA256，不符即中止且不执行
+6. 以 `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-` 静默运行安装器
+7. 校验安装目录下的 `u32-ls -v` 输出等于目标版本，并轮询等待服务监听 19527
+8. 刷新当前会话 PATH 并广播环境变更；检测到 npm 全局版（`%APPDATA%\npm\node_modules\u32-local-server`）只警告不自动卸载，提示可自行 `npm uninstall -g u32-local-server`
+
+不支持版本钉选（只装最新版）；失败即报错中止，不吞异常。
+
+### 手动下载（免 Node 安装包）
 
 **下载（首选直链，国内稳定）：**
 
@@ -58,7 +81,8 @@ npm config get prefix
 
 **安装行为：**
 - 安装内容：单文件 `u32-ls.exe`（Node SEA，自带运行时），默认装到 `%LOCALAPPDATA%\Programs\u32-local-server`（用户目录，不弹 UAC）
-- **不写 PATH**。开始菜单与桌面各一个 `u32-local-server` 快捷方式，点击执行 `u32-ls launch`：启动服务 + 拉起托盘（两者幂等，重复点不会起第二份）；桌面快捷方式卸载时自动清理
+- **写用户 PATH**：安装器把安装目录**前置**写入 `HKCU\Environment\Path`（保持 `REG_EXPAND_SZ` 类型，不破坏已有的 `%VAR%` 条目）；重复安装不重复写入；卸载时精确移除该条目。新开终端后可直接运行 `u32-ls`
+- 开始菜单与桌面各一个 `u32-local-server` 快捷方式，点击执行 `u32-ls launch`：启动服务 + 拉起托盘（两者幂等，重复点不会起第二份）；桌面快捷方式卸载时自动清理
 - 安装时调用 `u32-ls register` 注册开机自启与右键菜单（HKCU），并执行 `launch` 立即启动服务与托盘；旧版双快捷方式会被安装器自动清理；卸载时 `u32-ls unregister` 清理注册表
 - 托盘图标右键菜单：**启动服务 / 停止服务 / 查看网页 / 退出**；左键双击 = 查看网页。「查看网页」只调默认浏览器打开首页，**不会启动服务**——服务没开就是打不开。「退出」结束托盘程序。
 - 托盘图标按服务状态切换：**服务运行中=激活**（白底红字 `LS`），**未运行=置灰**（灰字 `LS`），每 1.5s 探测端口自动更新。源文件 `resources/ls.svg`，托盘用 `resources/ls.ico` / `resources/ls-gray.ico`（16/32px）

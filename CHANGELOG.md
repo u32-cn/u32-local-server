@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+- ✨ Windows 免 Node 安装新增 PowerShell 一行安装：`irm https://u32-local-server.u32.cn/install.txt | iex`（`docs/install.txt`，随文档站发布）。脚本内存执行不落盘、只装最新版：拒绝管理员会话 → 读 `docs/data/win/latest.yml`（与自动更新同源）解析 version/sha256/path → 已是最新且 PATH 已配置则跳过 → 停旧服务/托盘并等端口 19527 释放（超时中止）→ 从同域直链下载 setup 校验 SHA256 → `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-` 静默安装 → 用 `u32-ls -v` 校验版本（SEA exe 的文件版本信息是 Node 版本，不可用）并轮询端口 → 刷新当前会话 PATH 并广播环境变更；检测到 npm 全局版只警告不自动卸载
+- ✨ Inno 安装器改为写入用户 PATH：安装完成把 `{app}` 前置写入 `HKCU\Environment\Path`（用 `RegWriteExpandStringValue` 保持 `REG_EXPAND_SZ` 类型，重复安装不重复写），卸载完成按条目精确移除；此前版本遗留的尾部条目也能被卸掉。文档同步 README、`docs/readme/installation.md`、`docs/llms.txt`、官网首页
 - ✨ 新增跨源站点白名单 `trustedOrigins`（默认空 = 全部拒绝）：外部站点（如 `https://earth.u32.cn`）跨源调用桥、文件读写、目录浏览、选择器页面前，须经 `/source-allow` 授权页由用户点「允许」落盘。被拒后服务端在节流窗口内自动打开授权页（同 origin 10 分钟 / 全局 60 秒）；删除来源在 `/config` 页「可信来源」区块或 `removeSource` 接口完成。授权 token 模型与访问规则对话框一致：服务端生成、只内嵌 HTML、带自定义头、单次消耗 + 10 分钟过期、`frame-ancestors 'self'`；不提供任何直调的 addOrigin 接口
 - 🔒 Origin 分级校验：管理面（配置/授权/服务注册/更新）永不跨源，即使在白名单内也拒绝；能力面（`/bridge/api/**`、`/api/fs`、`/picker/api/**`、`/picker`）仅放行白名单内来源。Host 头固定校验本机回环地址，废弃原 `trustedHosts` 半成品开关（读到即删）
 - 🐛 修复跨源 POST 被 CSRF 同源校验拦下后，403 响应不带 `Access-Control-Allow-Origin` 头，浏览器误报 `No 'Access-Control-Allow-Origin' header is present` 的问题；OPTIONS 预检补 `Access-Control-Max-Age: 600`，并对本机/已批准来源按 Private Network Access 要求回 `Access-Control-Allow-Private-Network: true`

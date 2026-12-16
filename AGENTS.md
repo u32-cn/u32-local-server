@@ -62,7 +62,8 @@
 - 「查看网页」只能 `Start-Process <url>`，**不得**调 `u32-ls open`——`cmd-open.js` 会自动启动服务，违背「没开服务就打不开」的约定
 
 **安装器**
-- 用 `{userpf}`（`%LOCALAPPDATA%\Programs`）+ `PrivilegesRequired=lowest`，不弹 UAC；**不写 PATH**（含 HKCU），入口只靠开始菜单快捷方式
+- 用 `{userpf}`（`%LOCALAPPDATA%\Programs`）+ `PrivilegesRequired=lowest`，不弹 UAC；安装完成把 `{app}` 前置写入用户 PATH（`RegWriteExpandStringValue` 保 `REG_EXPAND_SZ`，`CurUninstallStepChanged` 移除），同时保留开始菜单快捷方式入口
+- 一行安装脚本 `docs/install.txt`（由 Pages 伺服为 `/install.txt`，`irm | iex` 内存执行）：只装最新版，元数据只认 `docs/data/win/latest.yml`；版本比较必须用 `u32-ls -v` 输出，不要读 exe 文件版本信息（SEA exe 显示的是 Node 版本）
 - 快捷方式改名/合并后，旧 `.lnk` 不会自动消失，须在 `[InstallDelete]` 显式删除历史名称
 - 单快捷方式指向 `launch`；`[Run]` 里 `register` + `launch` 分两行
 
