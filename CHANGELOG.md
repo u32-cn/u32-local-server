@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+- 🐛 修复 Windows 一行安装（`docs/install.txt`）在安装成功后误报「安装后版本校验失败」：安装器返回后立刻执行 `u32-ls -v`，新写入的 exe 被杀软扫描或句柄短暂占用导致启动异常被空 `catch` 吞掉、版本号读成空值。现版本回读最多重试 15 秒（每 0.5 秒一次），失败时错误信息附带退出码/输出或启动异常
+
 ## [1.15.0] - 2026-12-16
 
 - 🐛 修复 Windows 安装包卸载后服务仍在运行：`[UninstallRun]` 只调用 `unregister`，没先停正在运行的服务与托盘，导致 `u32-ls.exe` 被占用无法删除、19527 端口继续服务；现卸载时依次执行 `stop`、`tray-stop`、`unregister` 再删文件

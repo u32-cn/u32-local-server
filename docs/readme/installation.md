@@ -66,7 +66,7 @@ irm https://u32-local-server.u32.cn/install.txt | iex
 4. 停旧服务与托盘（exe 版 / npm 版都试），等端口 19527 释放，20 秒仍被占用则中止
 5. 从同域直链 `https://u32-local-server.u32.cn/download/win/<文件名>` 下载安装包到临时目录，校验 SHA256，不符即中止且不执行
 6. 以 `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-` 静默运行安装器
-7. 校验安装目录下的 `u32-ls -v` 输出等于目标版本，并轮询等待服务监听 19527
+7. 校验安装目录下的 `u32-ls -v` 输出等于目标版本（最多重试 15 秒，避免刚写入的 exe 被杀软扫描或句柄占用导致误判；失败时错误信息附带退出码/输出/异常），并轮询等待服务监听 19527
 8. 刷新当前会话 PATH 并广播环境变更；检测到 npm 全局版（`%APPDATA%\npm\node_modules\u32-local-server`）只警告不自动卸载，提示可自行 `npm uninstall -g u32-local-server`
 
 不支持版本钉选（只装最新版）；失败即报错中止，不吞异常。

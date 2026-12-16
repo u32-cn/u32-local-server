@@ -110,11 +110,24 @@
   # 6) 校验：文件存在 + 版本号（读 exe 自身输出，不用 Get-Command，避免命中 npm shim）
   if (-not (Test-Path -LiteralPath $Exe)) { throw "安装后未找到 $Exe" }
   $newVer = $null
-  try {
-    $out2 = [string](& $Exe -v 2>$null)
-    if ($out2 -match '([0-9]+\.[0-9]+\.[0-9]+)') { $newVer = $Matches[1] }
-  } catch {}
-  if ($newVer -ne $version) { throw "安装后版本校验失败：期望 $version，实际 $newVer" }
+  $lastDetail = ''
+  # 刚写完盘的 exe 可能被杀软扫描或安装器句柄短暂占用，启动失败/输出为空时短暂重试再判定
+  $deadline = (Get-Date).AddSeconds(15)
+  while ((Get-Date) -lt $deadline) {
+    try {
+      $out2 = [string](& $Exe -v 2>$null)
+      $code2 = $LASTEXITCODE
+      if ($out2 -match '([0-9]+\.[0-9]+\.[0-9]+)') { $newVer = $Matches[1]; break }
+      $lastDetail = "退出码 $code2，输出「$($out2.Trim())」"
+    } catch {
+      $lastDetail = "启动失败：$($_.Exception.Message)"
+    }
+    Start-Sleep -Milliseconds 500
+  }
+  if ($newVer -ne $version) {
+    if ($lastDetail) { $lastDetail = "（$lastDetail）" }
+    throw "安装后版本校验失败：期望 $version，实际 $newVer$lastDetail"
+  }
 
   # 安装器 [Run] 的 launch 是异步的，轮询等端口监听
   $deadline = (Get-Date).AddSeconds(30)
