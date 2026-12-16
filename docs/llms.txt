@@ -23,7 +23,7 @@
 
 ## 功能文档索引（GET 每个 .md 获取完整用法）
 
-- [安装](/readme/installation.md) - Windows 一行安装（`irm .../install.txt | iex`）、下载直链、校验、兜底、npm 落点检查、自动升级（`u32-ls update` / 首页「软件更新」卡）
+- [安装](/readme/installation.md) - Windows 一行安装（`irm .../install.txt | iex`）、下载直链、校验、兜底、npm 落点检查、自动升级（`u32-ls update` / 首页「软件更新」卡）、卸载（安装包版走系统卸载；npm 版先 `unregister` 再 `npm uninstall`）
 - [启动与上手](/readme/getting-started.md) - 启动验证、AI 会话回收陷阱与计划任务方案、首次 403 解除
 - [首页 /](/readme/home.md) - 控制台：状态带、系统集成注册状态、软件更新、临时产物；`GET /api/summary`、`GET /api/service-status`、`POST /api/service`、`GET/POST /api/update`
 - [命令行 u32-ls](/readme/cli.md) - 全部子命令与文件位置

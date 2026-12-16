@@ -100,3 +100,43 @@ irm https://u32-local-server.u32.cn/install.txt | iex
 - **命令行**：`u32-ls update`（查新版→自动下载缓存→询问是否立即安装；`--check` 只查；`-y` 免确认直接装）
 
 机制细节：版本元数据实时查 `https://u32-local-server.u32.cn/data/win/latest.yml`（EdgeOne CDN，与文档站下载按钮同一条链路）；安装包从 `https://u32-local-server.u32.cn/download/win/<文件名>` 下载到 `~/.u32-local-server/update/`（缓存**恒只保留一个最新版** exe，旧版与 .part 残片自动清理）；升级不影响配置——Inno Setup 覆盖安装不动 `~/.u32-local-server/` 下的用户数据。npm 版升级走 `npm i -g u32-local-server@latest`，不走这条链路。
+
+## 卸载
+
+### Windows 安装包版
+
+走系统卸载即可（任选其一）：
+
+- 设置 → 应用 → 找到 `u32-local-server` → 卸载
+- 开始菜单 → `u32-local-server` 文件夹 → 卸载 `u32-local-server`
+- 运行 `%LOCALAPPDATA%\Programs\u32-local-server\unins000.exe`
+
+卸载器自动按顺序执行：`u32-ls stop`（停服务）→ `u32-ls tray-stop`（结束托盘）→ `u32-ls unregister`（移除 HKCU Run 自启项与右键菜单），随后删除安装目录、桌面快捷方式，并精确移除用户 PATH 中的安装目录条目。
+
+### npm 全局版
+
+**必须先清注册状态再卸载包**——`npm uninstall` 只删包目录和 `u32-ls` shim，不杀进程、不清注册表；顺序反了 `u32-ls` 命令会先消失，只能手工停进程、删注册表。正确顺序：
+
+```bash
+u32-ls stop        # 停服务
+u32-ls tray-stop   # 结束托盘（拉起过托盘才需要）
+u32-ls unregister  # 删 HKCU Run 自启项、右键菜单项与 runtime 下 vbs
+npm uninstall -g u32-local-server
+```
+
+Linux 同样先 `u32-ls stop` 再 `u32-ls unregister`（删 systemd 单元，需 sudo）再 `npm uninstall -g`。
+
+若曾误装到 AI 工具私有运行时（见上文「安装落点检查」），在那工具会话里执行 `npm uninstall -g u32-local-server`。
+
+### 卸载验证
+
+```powershell
+Get-NetTCPConnection -LocalPort 19527 -State Listen                                   # 应为空
+(Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run").U32LocalServer  # 应为空
+Get-Command u32-ls                                                                    # 应报找不到
+```
+
+### 残留说明
+
+- `~/.u32-local-server/`（配置、日志、`server.pid`、`update/` 缓存）**两种方式卸载都保留**；要彻底清干净再手动删该目录
+- 计划任务（如 `\u32-ls`）不是正常安装产生的，属开发/托管会话的临时拉起方案（见 [getting-started.md](getting-started.md)）；若曾用过，卸载后执行 `schtasks /delete /tn "\u32-ls" /f`

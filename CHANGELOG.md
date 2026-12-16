@@ -4,6 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+- 📝 `docs/readme/installation.md` 新增「卸载」节：Windows 安装包版走系统卸载（卸载器自动 stop → tray-stop → unregister）；npm 全局版须先 `u32-ls stop` / `tray-stop` / `unregister` 再 `npm uninstall -g`（反过来做会遗留运行中进程与 HKCU Run 自启项）；附卸载验证命令与 `~/.u32-local-server/` 保留说明；`docs/llms.txt` 索引同步
 - 🐛 修复 Windows 一行安装（`docs/install.txt`）在安装成功后误报「安装后版本校验失败」：安装器返回后立刻执行 `u32-ls -v`，新写入的 exe 被杀软扫描或句柄短暂占用导致启动异常被空 `catch` 吞掉、版本号读成空值。现版本回读最多重试 15 秒（每 0.5 秒一次），失败时错误信息附带退出码/输出或启动异常
 
 ## [1.15.0] - 2026-12-16
