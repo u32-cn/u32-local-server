@@ -17,8 +17,8 @@ npm 全局安装后提供 `u32-ls`（别名 `u32-local-server`）命令。安装
 | `u32-ls open [path]` | 浏览器打开首页或指定文件（无参开首页） |
 | `u32-ls copy-url <path>` | 复制 URL 到剪贴板 |
 | `u32-ls access [path]` | **访问规则唯一写入口（薄壳）**：用浏览器打开主服务授权对话框 `/access-dialog`（`path` 预填待授权目录），用户选目录、点「允许」即写入，即时生效。AI 只能引导打开对话框，禁止直接改配置，见 [access.md](access.md) |
-| `u32-ls register` | 注册开机自启（Windows 另加右键菜单：在浏览器中打开/复制 URL） |
-| `u32-ls unregister` | 取消注册 |
+| `u32-ls register` | 注册开机自启 + 右键菜单（Windows / Linux；**Linux 不要加 sudo**）。macOS 暂不支持，见下文「开机自启与右键菜单」 |
+| `u32-ls unregister` | 取消注册：只删 `register` 写的文件，不停止正在运行的服务 |
 | `u32-ls clear-artifacts` | 清空浏览器桥临时产物目录（等效 `DELETE /bridge/api/artifacts`） |
 | `u32-ls gen-dir-listing <dir> [--deep] [--prune-if <文件名>]...` | 为目录预生成静态清单 `.u32-dir.json`（`--deep` 递归子目录），供 GitHub Pages 等静态托管使用，与动态端点同格式；覆写保留 `created`，见 [dir-listing.md](dir-listing.md)。`--prune-if` 边界文件机制（可重复传，任一命中即剪）：含边界文件的目录**整体跳过**——不生成其清单、不递归子目录，并顺带清掉其自身与子目录下已生成的清单 |
 | `u32-ls version` / `-v` | 版本号 |
@@ -29,5 +29,45 @@ npm 全局安装后提供 `u32-ls`（别名 `u32-local-server`）命令。安装
 - 配置：`~/.u32-local-server/config/main.json`
 - 日志：`~/.u32-local-server/logs/server.log`
 - PID：`~/.u32-local-server/server.pid`
-- register 生成的 VBS：`~/.u32-local-server/runtime/`（写用户目录，npm 升级换包目录不影响自启脚本）
+- register 生成的 VBS（Windows）：`~/.u32-local-server/runtime/`
+- register 生成的启动器脚本（Linux）：`~/.u32-local-server/runtime/u32-ls-launcher.sh`
+- 两者都写在用户目录，npm 升级换包目录不影响它们（升级后无需重新 `register`）
 - 桥临时产物：`~/.u32-local-server/tmp/bridge-artifacts/`（见 [bridge.md](bridge.md)）
+
+## 开机自启与右键菜单（register）
+
+两个动作在三平台一致：**通过浏览器打开** = `u32-ls open`，**复制本地服务地址** = `u32-ls copy-url`；多选时只处理第一个。
+
+### Windows
+
+- 开机自启：注册表 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` 的 `U32LocalServer` 值
+- 右键菜单：文件、文件夹、文件夹背景三处各有「通过浏览器打开(&W)」「复制本地服务地址(&X)」
+
+### Linux（systemd）
+
+`u32-ls register` 以**普通用户**执行，不要加 `sudo`：注册的是 systemd **用户级**单元，用 sudo 会装到 root 的用户管理器下、而且连不上会话总线，命令检测到 `SUDO_USER` 会直接报错退出。
+
+| 项 | 落点（默认，跟随 `XDG_CONFIG_HOME` / `XDG_DATA_HOME`） | 说明 |
+|---|---|---|
+| 启动器 | `~/.u32-local-server/runtime/u32-ls-launcher.sh` | 记录 node 与入口的绝对路径，所有入口只指向它。记录的 node 已不存在（被 node 升级删掉）时退回 `PATH` 里的 node，仍找不到则报错并提示重新 `register` |
+| 开机自启 | `~/.config/systemd/user/u32-local-server.service` | 登录时启动；异常退出 3 秒后自动拉起，120 秒内失败 5 次后放弃；`u32-ls stop` 属正常退出，不拉起 |
+| KDE 服务菜单 | `~/.local/share/kio/servicemenus/u32-local-server.desktop` | 检测到 `dolphin` / `konqueror` / `krusader` 才写。文件、文件夹右键 → 「u32 Local Server」子菜单 |
+| Nautilus 脚本 | `~/.local/share/nautilus/scripts/通过浏览器打开`、`…/复制本地服务地址` | 检测到 `nautilus` 才写。选中文件/文件夹右键 → 「脚本」子菜单；**空白处右键菜单里没有** |
+| 「打开方式」 | `~/.local/share/applications/u32-local-server-open.desktop`、`…-copy-url.desktop` | 总是写。支持 Desktop Entry 的文件管理器都可经右键 → 「打开方式」调用 |
+
+- 查看与排错：`systemctl --user status u32-local-server`、`journalctl --user -u u32-local-server -n 20`
+- 需要 `systemctl --user` 可用（桌面的终端里默认如此）。SSH 登录、未启用 systemd 的容器里可能连不上用户总线；WSL 需先在 `/etc/wsl.conf` 加 `[boot]` 段的 `systemd=true` 再 `wsl --shutdown`
+- **从 ≤ 2.0.3 升级**：旧版用 sudo 注册的是 system 级单元 `/etc/systemd/system/u32-local-server.service`，新版不会自动清理（需要提权），`register` / `unregister` 检测到会提示。手动清一次再重新注册：
+  ```bash
+  sudo systemctl disable --now u32-local-server && sudo rm /etc/systemd/system/u32-local-server.service
+  u32-ls register
+  ```
+- `unregister` 只删带生成标记的自家文件；同名文件不是本工具写的会提示 `Skip (not created by u32-ls)` 并保留
+
+### macOS
+
+暂不支持 `register`（命令会明确报错，首页注册按钮给出同样提示）；可自行配置 launchd。
+
+### ⚠️ 验证范围
+
+Linux 的自启、崩溃拉起、`register` / `unregister`、各入口文件按 Desktop Entry / Nautilus 规范被调用时的传参，已在 WSL（Ubuntu 26.04，systemd 259）端到端实测。**真实 Dolphin / Nautilus 桌面下的右键点击尚未验证**（开发机无 Linux 桌面）；snap 打包的 Nautilus 脚本目录可能不同，`register` 检测到 snap 版会给出警告。菜单不出现时请反馈发行版、桌面环境与文件管理器版本。

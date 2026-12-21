@@ -411,13 +411,17 @@ function handleServiceAPI(req, res) {
       return sendJson(res, { ok: false, error: 'unknown-action' }, 400)
     }
 
-    // systemd 单元写入 /etc/systemd/system 需要 root，网页无法提权：
-    // 明确回报而不是假装成功，前端会提示用户到终端执行 sudo
-    if (process.platform !== 'win32') {
+    // 服务端明确拒绝时带上 hint，前端直接展示，不让子进程"拉起了却必败"再空等轮询：
+    // macOS 暂不支持注册；Linux 注册的是 systemd 用户级单元、不需要提权，但本服务若不在桌面会话内启动
+    // （旧的 system 级单元、SSH 登录），systemctl --user 连不上用户总线
+    if (process.platform === 'darwin') {
+      return sendJson(res, { ok: false, error: 'unsupported-platform', hint: 'macOS 暂不支持注册开机自启与右键菜单' })
+    }
+    if (process.platform === 'linux' && !require('./cmd-service-linux').userManagerReachable()) {
       return sendJson(res, {
         ok: false,
-        error: 'requires-root',
-        hint: 'sudo u32-ls ' + action,
+        error: 'no-user-session',
+        hint: '当前进程连不上 systemd 用户会话（systemctl --user 不可用），请在桌面的终端里执行 u32-ls ' + action,
       })
     }
 

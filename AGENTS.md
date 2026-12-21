@@ -43,11 +43,32 @@
 
 ### register 生成的 VBS / systemd 路径引号（2026-12-21 连发三版才修对，用户已明确要求记住）
 
-`cmd-service.js` 的 `getLaunchPrefix()` 返回**裸路径**，不含任何引号；引号由各消费方按自己的语法加：
+`cmd-service-win32.js` 的 `getLaunchPrefix()` 返回**裸路径**，不含任何引号；引号由各消费方按自己的语法加：
 
 - **VBS**：字符串字面量两端的 `"` 是**定界符不进内容**。要 nodeCmd 里真有引号，只能写 `Chr(34) & "path" & Chr(34)`（或 `""path""`）。在 JS 侧用 `'"' + p + '"'` 嵌进模板，引号会被 VBS 吃掉，`ws.Run` 拿到无引号的 `C:\Program Files\nodejs\node.exe ...`，按 `C:\Program` 找文件报 `0x80070002`；用 `JSON.stringify` 还会额外把 `\` 双写
-- **systemd**：`ExecStart` 路径含空格要加引号（`"${node}" "${entry}" start`），不能像旧代码那样 `.replace(/"/g, '')` 剥掉
+- **systemd**：`ExecStart` 只写启动器路径，含空格要加引号（`"…/u32-ls-launcher.sh"`，转义用 `cmd-service-linux.js` 的 `systemdQuote`），不能像旧代码那样 `.replace(/"/g, '')` 剥掉
 - **改完必须端到端实跑**：用真实模板函数生成 VBS，把 `index.js` 换成写 argv 的探针脚本，`cscript //nologo` 跑一遍看 node 实收 `argv`——不要只 `node --check`、不要手写复刻 VBS、不要只看 `rc=0`。SEA 时代 node 路径在用户目录无空格，这错埋了很久；npm 版 node 在 `C:\Program Files` 必炸
+
+### Linux systemd 托管（2026-12-21 在 WSL 实测踩到，连续修了四轮）
+
+- **服务主进程一退出，systemd 清空整个单元的 cgroup**（`KillMode` 默认 `control-group`）：服务自己拉起的子进程一并被杀。所以从首页发起 `register` 时不能停掉托管实例（本进程就在它的 cgroup 里，停了后面的启用永远执行不到）
+- **`StartLimitBurst` 对手动启动同样计数**：单元里设的是 120 秒 5 次，单元刚崩溃循环过之后 `enable --now` 会被拒绝（`Start request repeated too quickly`）。`register` 启动前先 `systemctl --user reset-failed`（清空计数）；崩溃后的自动拉起不经过它，仍受限制
+- **`active` 或端口应答都不等于"单元的实例起来了"**：`Type=simple` 的进程起来后才因端口被占退出；端口被别的进程占着时探端口同样得到 200。判定用"单元 `MainPID` == PID 文件里的 PID 且端口应答"（PID 文件只在监听成功后写入），见 `unitIsServing()`
+- **注册的是用户级单元**：`~/.config/systemd/user/`、`systemctl --user`、免 sudo。`sudo u32-ls register` 会装到 root 的用户管理器下且连不上会话总线，代码检测到 `SUDO_USER` 直接拒绝
+- **不在桌面会话里的进程连不上 `systemctl --user`**（SSH 登录、旧版 system 级单元拉起的实例）：网页注册前先探 `userManagerReachable()`，否则是"子进程拉起了却必败"的假受理
+
+### Linux 桌面入口文件（未在真实桌面验证过）
+
+- **三套引号规则互不相通**，各写各的转义函数、不要复用：sh 单引号（`'\''`，`service-launcher.js` 的 `shQuote`）、systemd Exec（`"` + 反斜杠转义，`systemdQuote`）、Desktop Entry Exec（`"` + `\ " \` $` 反斜杠转义 + 字面 `%` 写成 `%%`，`desktopExecQuote`）
+- **Dolphin 的 servicemenu 必须可执行才被信任**，Nautilus 脚本同理；`writeFileSync` 的 mode 只对新建生效，覆写后要显式 `chmodSync`
+- Nautilus 经 `NAUTILUS_SCRIPT_SELECTED_FILE_PATHS`（换行分隔）传选中项、老版本只传 `$1`；sh 脚本里表示换行用 `NL='\n'` 变量（`$'\n'` 不是所有 `/bin/sh` 都支持）
+- **开发机没有 Linux 桌面时的验证法**：PATH 前置假的 `dolphin` / `nautilus` 空命令，验证"会写哪些入口、权限对不对"；按 Desktop Entry 规范写一个 Exec 解析执行器，把 `index.js` 换成写 argv 的探针入口，核对各入口实收参数。这只证明"入口按规范被调用时传参正确"，**不等于真实右键点击验证过**，汇报必须写明
+
+### 在 WSL 里做 systemd 端到端测试（AI 会话）
+
+- WSL 在最后一个 `wsl.exe` 会话结束约 15 秒后自动关停发行版，用户级服务随之停止；验证"重启后自启"用 `wsl.exe --terminate <发行版>` 后再进入
+- Git Bash 调 `wsl.exe` 时 `/mnt/s/...` 形式的参数会被 MSYS 路径转换吃掉：写成 `wsl.exe -d <发行版> -- bash -c "bash /mnt/s/..."` 或 heredoc（`-- bash -ls <<'EOF'`）
+- 一律用改了默认端口的仓库副本测，不碰用户配置与在跑的服务；会直接拉起实例的用例（`u32-ls start` 等）放进 `systemd-run --user` 临时单元里跑，不留在会话进程树里（与上文"会话进程回收陷阱"的纪律一致）
 
 ## 发版纪律
 

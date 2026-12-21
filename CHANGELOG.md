@@ -9,6 +9,17 @@ All notable changes to this project will be documented in this file.
 - 🐛 修复首页服务状态在 macOS 上把 `platform` 报成 `linux`：`service-status.js` 原先非 Windows 一律走 Linux 探测。macOS 暂不支持 `register`，现如实返回 `platform: "darwin"`、两项均为未注册
 - ✅ 新增 `test/browser-open.test.js`：打桩 `spawn` 覆盖三平台分发与"拉起失败不外抛"，不弹浏览器
 - ⚠️ 以上 macOS 分支的验证方式为静态核对 + 打桩验证（在 Windows 上伪装 `process.platform` 跑真实命令入口，确认选中 `open` / `pbcopy`），**未经 macOS 真机验证**（开发机无 Mac）
+- ✨ **Linux 开机自启与右键菜单重做**：`cmd-service.js` 拆成平台分发 + `cmd-service-win32.js`（Windows，原逻辑逐字搬迁、行为不变）+ `cmd-service-linux.js`（Linux）
+  - 💥 **Breaking（仅 Linux）**：`register` 从 system 级单元（`/etc/systemd/system/`，要 sudo）改为 **systemd 用户级单元** `~/.config/systemd/user/u32-local-server.service`——免 sudo，登录时启动，异常退出 3 秒后自动拉起（120 秒内失败 5 次后放弃），`u32-ls stop` 属正常退出不拉起。**不要再 `sudo u32-ls register`**（检测到 `SUDO_USER` 会报错退出）。≤2.0.3 用 sudo 注册过的旧单元需要提权才能删，`register` / `unregister` 检测到会提示，手动清一次即可：`sudo systemctl disable --now u32-local-server && sudo rm /etc/systemd/system/u32-local-server.service`
+  - ➕ **Linux 右键菜单**（原先恒为不支持）：KDE Dolphin / Konqueror / Krusader 的服务菜单（文件、文件夹右键 → 「u32 Local Server」）、GNOME Nautilus 脚本（选中项右键 → 「脚本」），以及总是写入的通用「打开方式」入口。动作与 Windows 一致：「通过浏览器打开」「复制本地服务地址」；按已安装的文件管理器写入，全在用户目录
+  - ➕ 启动器 `~/.u32-local-server/runtime/u32-ls-launcher.sh`（`service-launcher.js`，与 Windows 的 VBS 同构）：自启与各菜单入口都只指向它，不依赖 `PATH` 里的 node；记录的 node 被升级删掉时退回 `PATH`，仍找不到则报错并提示重新 `register`
+  - `unregister` 只删带生成标记的自家文件（同名文件不是本工具写的会提示并保留），且**不再停止正在运行的服务**（旧版 Linux 会 `systemctl stop`；现在与 Windows 一致，在首页点取消注册页面不掉线）
+  - 首页注册接口：Linux 不再返回 `requires-root`（已不需要提权）；本服务连不上 systemd 用户会话时（SSH、旧 system 级单元拉起的实例）返回 `no-user-session` 并提示到桌面终端执行；macOS 返回 `unsupported-platform`。首页改为直接展示接口给出的 `hint`
+  - `GET /api/service-status`：Linux 探测改查用户级单元，`contextMenu` 反映真实入口文件；`service-status.js` 收敛为按平台委托
+  - 实测中顺手修掉两处：单元的 `StartLimitBurst` 对手动启动同样计数，`register` 启动前先 `reset-failed` 清空，避免刚崩溃循环过就注册失败；"服务已起来"改为按"单元主进程 == PID 文件里的 PID 且端口应答"判定（只探端口会在端口被别的进程占着时误判成功）
+  - ✅ 新增 `test/cmd-service-linux.test.js`（单元文件 / 三种入口 / 启动器的模板断言；非 Windows 平台另用真实 `/bin/sh` 实跑入口脚本核对 argv）
+  - ⚠️ **验证范围**：在 WSL（Ubuntu 26.04，systemd 259）用改了默认端口的仓库副本端到端实测了 `register` / `unregister` / 状态探测 / 崩溃拉起 / WSL 重启后自启 / 各入口按 Desktop Entry 与 Nautilus 规范被调用时的传参 / 未注册时的 `start`·`restart`·`stop` / 手动实例被注册接管。**真实 Dolphin / Nautilus 桌面下的右键点击尚未验证**（开发机无 Linux 桌面）；snap 打包的 Nautilus 脚本目录可能不同，`register` 检测到会给出警告
+  - 📝 订正 README / cli.md 里早已过时的 Windows 菜单名（实际注册的是「通过浏览器打开(&W)」「复制本地服务地址(&X)」，不是「在浏览器中打开 / 复制 URL」）；`AGENTS.md` 记入 systemd 与桌面入口文件的坑
 
 ## [2.0.3] - 2026-12-21
 

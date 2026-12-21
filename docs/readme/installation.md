@@ -59,7 +59,7 @@ npm install -g u32-local-server@latest
 u32-ls start
 ```
 
-先停是为了避免运行中的旧进程在重启前又懒加载到磁盘上的新代码。升级后**无需重新 `register`**：自启与右键菜单脚本写在 `~/.u32-local-server/runtime/`（用户目录），npm 升级换包目录不影响它们。从 Windows 安装包版迁移的步骤见下文「从 Windows 安装包版迁移」。
+先停是为了避免运行中的旧进程在重启前又懒加载到磁盘上的新代码。升级后**无需重新 `register`**：自启与右键菜单脚本写在 `~/.u32-local-server/runtime/`（用户目录），npm 升级换包目录不影响它们（Windows 是 VBS，Linux 是 `u32-ls-launcher.sh`）。例外：Linux 上**更换了 node 安装**后，启动器记录的 node 路径失效——它会退回 `PATH` 里的 node，`PATH` 里也没有时报错并提示重新 `u32-ls register`；用 nvm 等按版本隔离的方式换 node 时全局包也会一起消失，需 `npm i -g u32-local-server` 重装后再 `u32-ls register`。从 Windows 安装包版迁移的步骤见下文「从 Windows 安装包版迁移」。
 
 ## 从 Windows 安装包版迁移
 
@@ -84,7 +84,7 @@ u32-ls unregister  # 删 HKCU Run 自启项、右键菜单项与 runtime 下 vbs
 npm uninstall -g u32-local-server
 ```
 
-Linux 同样先 `u32-ls stop` 再 `u32-ls unregister`（删 systemd 单元，需 sudo）再 `npm uninstall -g`。
+Linux 同样 `u32-ls stop` → `u32-ls unregister` → `npm uninstall -g u32-local-server`（`unregister` 删 systemd 用户级单元与右键菜单入口，**不要加 sudo**）。若在 ≤ 2.0.3 时期用 sudo 注册过 system 级单元，另需执行一次 `sudo systemctl disable --now u32-local-server && sudo rm /etc/systemd/system/u32-local-server.service`。
 
 若曾误装到 AI 工具私有运行时（见上文「安装落点检查」），在那工具会话里执行 `npm uninstall -g u32-local-server`。
 
@@ -96,7 +96,16 @@ Get-NetTCPConnection -LocalPort 19527 -State Listen                             
 Get-Command u32-ls                                                                    # 应报找不到
 ```
 
+Linux：
+
+```bash
+systemctl --user status u32-local-server   # 应报 Unit u32-local-server.service could not be found
+ss -ltn | grep 19527                       # 应为空
+command -v u32-ls                          # 应无输出
+```
+
 ### 残留说明
 
-- `~/.u32-local-server/`（配置、日志、`server.pid`）**卸载后保留**；要彻底清干净再手动删该目录
+- `~/.u32-local-server/`（配置、日志、`server.pid`、register 生成的 VBS / 启动器脚本）**卸载后保留**；要彻底清干净再手动删该目录
+- ≤ 2.0.3 在 Linux 上用 sudo 注册的 system 级单元 `/etc/systemd/system/u32-local-server.service` 需提权才能删除，新版 `unregister` 只会提示、不会自动清，按上面的命令手动处理
 - 计划任务（如 `\u32-ls`）不是正常安装产生的，属开发/托管会话的临时拉起方案（见 [getting-started.md](getting-started.md)）；若曾用过，卸载后执行 `schtasks /delete /tn "\u32-ls" /f`

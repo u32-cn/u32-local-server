@@ -176,10 +176,10 @@
       body: JSON.stringify({ action: action }),
     })
 
-    // 网页无法提权写 /etc/systemd/system：直接给可执行指引，不假装成功
-    if (res && res.error === 'requires-root') {
+    // 服务端明确拒绝（平台不支持、连不上 systemd 用户会话等）：直接展示它给的指引，不空等轮询
+    if (res && res.ok === false && res.hint) {
       restoreBtns()
-      showServiceFail('Linux 下注册需要 root，请在终端执行 ' + (res.hint || 'sudo u32-ls ' + action))
+      showServiceFail(res.hint)
       return
     }
 

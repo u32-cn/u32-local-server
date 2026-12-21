@@ -69,20 +69,27 @@
 
 返回 `{ "ok": true, "accepted": true }` 只代表子进程已拉起，**不代表已生效**。页面点击后会轮询 `GET /api/service-status`（每 1.5 秒，最多 8 次）确认真实结果；未达预期会明确显示「注册未生效」，不会出现「点了就显示已注册」的假成功。
 
-Linux 下写 `/etc/systemd/system` 需要 root，接口返回：
+Linux 下 `register` 注册的是 systemd **用户级**单元（免 sudo）。若本服务进程不在桌面会话里启动（SSH 登录、旧版的 system 级单元、未启用 systemd 的环境），`systemctl --user` 连不上用户总线，接口不拉子进程、直接返回：
 
 ```json
-{ "ok": false, "error": "requires-root", "hint": "sudo u32-ls register" }
+{ "ok": false, "error": "no-user-session", "hint": "当前进程连不上 systemd 用户会话（systemctl --user 不可用），请在桌面的终端里执行 u32-ls register" }
 ```
 
-页面据此提示用户到终端执行，而不是空等。
+macOS 暂不支持注册，返回：
+
+```json
+{ "ok": false, "error": "unsupported-platform", "hint": "macOS 暂不支持注册开机自启与右键菜单" }
+```
+
+页面把返回的 `hint` 原样展示给用户，而不是空等轮询。
 
 ## 注册状态怎么探测
 
 | 平台 | 开机自启 | 右键菜单 |
 | --- | --- | --- |
 | Windows | `reg query HKCU\Software\Microsoft\Windows\CurrentVersion\Run` 中是否存在 `U32LocalServer` 值 | `reg query HKCU\Software\Classes\*\shell\U32Open` 是否成功 |
-| Linux | `/etc/systemd/system/u32-local-server.service` 是否存在 | 不支持，恒为 false |
+| Linux | 用户级单元 `~/.config/systemd/user/u32-local-server.service` 或旧版 system 级单元 `/etc/systemd/system/u32-local-server.service` 是否存在 | KDE 服务菜单 / Nautilus 脚本 / 「打开方式」任一入口文件存在 |
+| macOS | 不支持，恒为 false | 不支持，恒为 false |
 
-- 结果缓存 1.5 秒：每次探测都要 fork `reg.exe`，5 秒一次轮询不能每次都拉进程
-- 只查询，绝不写入注册表；不读环境变量、用户名、家目录（沿用 `/status` 的脱敏红线）
+- 结果缓存 1.5 秒：Windows 每次探测都要 fork `reg.exe`，5 秒一次轮询不能每次都拉进程
+- 只做存在性判断、只返回布尔值，绝不写入注册表或文件，不输出任何路径（沿用 `/status` 的脱敏红线）
