@@ -11,7 +11,7 @@
 5. **访问规则新增只能经弹窗**：allow 的**新增**唯一写入口是主服务内授权对话框 `/access-dialog`，由用户浏览选中文件夹并点「允许」后落盘。**AI 禁止直接编辑 `~/.u32-local-server/config/main.json`，禁止调用 `/config/api` 的 `add`/`remove`/`setAllowWrite`（已移除，返回 410），禁止直接调 `/access-dialog/api/grant`（需页面内嵌 token，外部直调必 403）**。删除允许规则是收紧权限，可在 `/config` 页点「删除」或调 `removeAllow`，不需弹窗。AI 需要新增授权时只能引导用户打开 `/access-dialog`（或执行 `u32-ls access`），不得代改配置
 6. **敏感信息红线**：
    - `/status` 不采集任何敏感信息是既定设计（`process.env`、磁盘卷、主机名、用户名/uid/gid、家目录、网络接口 IP/MAC 一律不读取），改代码不得引入采集
-   - 不提交含本机绝对路径、密钥、token 的文件（register 生成的脚本统一写入 `runtime/`，该目录已在 `.gitignore`，保持忽略）
+   - 不提交含本机绝对路径、密钥、token 的文件（register 生成的脚本写入 `~/.u32-local-server/runtime/`，在用户目录不在仓库内；仓库内 `runtime/` 是历史落点，已在 `.gitignore`，保持忽略）
 7. **文档同步义务**：改功能时同步 `docs/readme/*.md`（唯一源，同时供 Pages 站点与 `/docs/<name>.md` 使用）、`docs/llms.txt`（`/llms.txt` 的唯一源，本地服务动态替换 `{{PORT}}`；Pages 站点原样发布，改过一次后就别再复制出别的副本）、`CHANGELOG.md`；涉及桥连接机制时同步 `docs/readme/bridge-connection-lifecycle.md`
 
 ## 易错坑（实测）

@@ -59,7 +59,7 @@ npm install -g u32-local-server@latest
 u32-ls start
 ```
 
-先停是为了避免运行中的旧进程在重启前又懒加载到磁盘上的新代码。升级后无需重新 `register`（自启脚本写在用户目录，见下文「从 Windows 安装包版迁移」第 4 步说明）。
+先停是为了避免运行中的旧进程在重启前又懒加载到磁盘上的新代码。升级后**无需重新 `register`**：自启与右键菜单脚本写在 `~/.u32-local-server/runtime/`（用户目录），npm 升级换包目录不影响它们。从 Windows 安装包版迁移的步骤见下文「从 Windows 安装包版迁移」。
 
 ## 从 Windows 安装包版迁移
 

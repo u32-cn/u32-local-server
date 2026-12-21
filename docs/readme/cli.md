@@ -29,4 +29,5 @@ npm 全局安装后提供 `u32-ls`（别名 `u32-local-server`）命令。安装
 - 配置：`~/.u32-local-server/config/main.json`
 - 日志：`~/.u32-local-server/logs/server.log`
 - PID：`~/.u32-local-server/server.pid`
+- register 生成的 VBS：`~/.u32-local-server/runtime/`（写用户目录，npm 升级换包目录不影响自启脚本）
 - 桥临时产物：`~/.u32-local-server/tmp/bridge-artifacts/`（见 [bridge.md](bridge.md)）

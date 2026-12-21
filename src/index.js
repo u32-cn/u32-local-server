@@ -106,9 +106,10 @@ if (cmd === 'access') {
   // 这是应用内唯一的访问规则写入口，禁止程序化写配置；不再起任何临时服务。
   const { spawn } = require('child_process')
   const { resolvePath } = require('./config')
+  const { port } = loadConfig()
   const input = String(process.argv[3] || '').trim()
   const q = input ? '?path=' + encodeURIComponent(resolvePath(input)) : ''
-  const url = `http://127.0.0.1:${config.port}/access-dialog${q}`
+  const url = `http://127.0.0.1:${port}/access-dialog${q}`
   try {
     if (process.platform === 'win32') {
       spawn('cmd', ['/c', 'start', '""', url], { detached: true, stdio: 'ignore', windowsHide: true }).unref()
@@ -132,6 +133,13 @@ const { serve: bridgeStatusServe } = require('./bridge-status')
 const { serve: pickerDemoServe } = require('./picker-demo')
 const pickerServe = require('./picker')
 const { setupRoutes } = require('./router')
+
+// 未知命令守卫：cmd 有值但没被任何分支匹配时明确报错退出，
+// 不再落到 startServer() 变成前台起服务（历史上删掉的命令曾这样"复活"成起服务）
+if (cmd) {
+  process.stderr.write(`[U32-LS] Unknown command: ${cmd}（run "u32-ls help" to list commands）\n`)
+  process.exit(1)
+}
 
 let server = null
 let shutdownTimeout = null

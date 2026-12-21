@@ -4,7 +4,11 @@ const os = require('os')
 const { execSync } = require('child_process')
 
 const PROJECT_DIR = path.resolve(__dirname, '..')
-const RUNTIME_DIR = path.join(PROJECT_DIR, 'runtime') // register 运行时生成物统一放 runtime/，不污染仓库根
+// register 生成的 VBS 统一写用户目录：npm i -g 升级会整体换掉包目录，写包内 runtime/ 的脚本
+// 会随升级一起消失，自启与右键菜单跟着失效；写 ~/.u32-local-server/runtime/ 不受升级影响
+const RUNTIME_DIR = path.join(os.homedir(), '.u32-local-server', 'runtime')
+// 历史版本把 VBS 写在包目录 runtime/ 下，unregister 时兜底清理旧位置
+const LEGACY_RUNTIME_DIR = path.join(PROJECT_DIR, 'runtime')
 const VBS_NAME = 'u32-local-server-hidden.vbs'
 const OPEN_VBS_NAME = 'u32-local-server-open.vbs'
 const COPY_URL_VBS_NAME = 'u32-local-server-copy-url.vbs'
@@ -180,6 +184,19 @@ function winUnregister() {
   if (fs.existsSync(copyUrlVbsPath)) {
     process.stdout.write(`[CMD-SERVICE] Removing copy-url VBS script: ${copyUrlVbsPath}\n`)
     fs.unlinkSync(copyUrlVbsPath)
+  }
+
+  // 兜底清理旧位置（包目录 runtime/）：旧版 register 写在那里，npm 升级可能已带走部分文件，删不到不报错
+  for (const name of [VBS_NAME, OPEN_VBS_NAME, COPY_URL_VBS_NAME]) {
+    const legacy = path.join(LEGACY_RUNTIME_DIR, name)
+    try {
+      if (fs.existsSync(legacy)) {
+        process.stdout.write(`[CMD-SERVICE] Removing legacy VBS script: ${legacy}\n`)
+        fs.unlinkSync(legacy)
+      }
+    } catch (err) {
+      process.stdout.write(`[CMD-SERVICE] Skip legacy VBS ${legacy}: ${err.message}\n`)
+    }
   }
 
   process.stdout.write('[CMD-SERVICE] Windows service unregistered successfully\n')
