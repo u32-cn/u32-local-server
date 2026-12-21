@@ -31,9 +31,12 @@ function getNodePath() {
   return process.execPath
 }
 
-// 命令行启动前缀："node" + "src/index.js"
+// 命令行启动前缀："node" + "src/index.js"。
+// 引号必须手工包（'"' + p + '"'），不能用 JSON.stringify——它的输出是 JSON 转义文本，
+// 路径里的 \ 会变成字面的 \\ 两个字符，写进 VBS 后 ws.Run 报 0x80070002 文件未找到
 function getLaunchPrefix() {
-  return { node: JSON.stringify(getNodePath()), entry: JSON.stringify(getEntryPath()) }
+  const q = (p) => '"' + p + '"'
+  return { node: q(getNodePath()), entry: q(getEntryPath()) }
 }
 
 // 从 npx 缓存运行时安装会被缓存清理带走，给出警告

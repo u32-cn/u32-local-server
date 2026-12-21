@@ -2,6 +2,10 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.0.2] - 2026-12-21
+
+- 🐛 修复 register 生成的 VBS 路径双写反斜杠：`getLaunchPrefix` 用 `JSON.stringify` 包引号，其输出是 JSON 转义文本，路径里的 `\` 变成字面 `\\` 两个字符，`ws.Run` 报 0x80070002 文件未找到（右键菜单/开机自启全挂；2.0.1 修的缺分隔是同一函数的另一个错，两个一起才完整）。改为手工包引号 `'"' + p + '"'`；`release.yml` 回读步骤改 `continue-on-error`（v2.0.1 实测版本端点 CDN 复制可超 2.5 分钟，不应阻塞 Release 创建）
+
 ## [2.0.1] - 2026-12-21
 
 - 🐛 修复 npm 版右键菜单/开机自启 VBS 命令行缺分隔：`node` 与入口脚本两个引号字符串相接丢失空格（`node.exeC:\...\index.js`），执行报 0x80070002 文件未找到。SEA 时代 entry 为空未暴露，npm 成为唯一方式后必现；同修 release.yml 官方源回读步骤加重试（30s×5），避免 registry 复制延迟误报发版失败

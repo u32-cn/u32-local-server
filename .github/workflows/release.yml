@@ -45,14 +45,16 @@ jobs:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
       # 回读校验：只查版本级 endpoint——dist-tags 与 npm view 受缓存/镜像同步延迟影响，不能作判据。
-      # registry 复制有延迟（v2.0.0 实测 publish 后立即回读 404），按 30s 间隔重试最多 5 次
+      # publish 步骤失败即中止，回读只作旁证：registry 版本端点 CDN 复制实测可达 2.5 分钟以上
+      # （v2.0.1：5×30s 全 404 但包已可装），故 continue-on-error，不阻塞 Release 创建
       - name: Verify published version on registry
+        continue-on-error: true
         shell: bash
         run: |
           pkg="$(node -p "require('./package.json').version")"
           reg="$(node -p "require('./package.json').publishConfig.registry")"
           code="000"
-          for i in 1 2 3 4 5; do
+          for i in 1 2 3 4 5 6; do
             code="$(curl -s -o /dev/null -w '%{http_code}' "$reg/u32-local-server/$pkg")"
             if [ "$code" = "200" ]; then
               echo "官方源已可安装：$reg/u32-local-server/$pkg"
@@ -61,8 +63,7 @@ jobs:
             echo "第 $i 次回读返回 $code，30s 后重试…"
             sleep 30
           done
-          echo "::error::官方源回读 $reg/u32-local-server/$pkg 重试 5 次仍失败（最后一次 $code）"
-          exit 1
+          echo "::warning::官方源回读 $reg/u32-local-server/$pkg 重试 6 次仍 $code（多半是 CDN 复制延迟，publish 步骤已确认成功）"
 
       - name: Extract release notes
         shell: bash
