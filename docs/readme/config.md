@@ -48,7 +48,7 @@ Web 界面查看配置、管理 MIME 与端口；配置文件位于 `~/.u32-loca
 | `resolvePath` | 路径 | **已移除**，返回 410 Gone |
 | `addMime` / `removeMime` | 扩展名, type | 自定义 MIME |
 | `setPort` | port | 修改端口 |
-| `restart` | port | 重启服务（**页面入口已移除**，仅保留 API；日常用 `u32-ls restart`） |
+| `restart` | port | 重启服务（**页面入口已移除**，仅保留 API；日常用 `u32-ls restart`）。Linux 上服务由 systemd 托管（已 `register`）时实际执行 `systemctl --user restart`，新实例仍在单元内、崩溃照常自动拉起 |
 | `stop` | — | 停止服务（**页面入口已移除**，仅保留 API；日常用 `u32-ls stop`） |
 
 安全：Host 头固定校验本机回环地址（防 DNS rebinding，不可配置域名）；Origin 分两级——管理面（配置/授权/服务注册/更新）永不跨源，能力面（桥/文件/目录浏览）仅放行 `trustedOrigins` 内来源。重启/停止通过绝对路径 spawn 自身运行时执行 daemon 命令，不依赖 PATH。

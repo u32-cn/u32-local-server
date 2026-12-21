@@ -20,6 +20,12 @@ All notable changes to this project will be documented in this file.
   - ✅ 新增 `test/cmd-service-linux.test.js`（单元文件 / 三种入口 / 启动器的模板断言；非 Windows 平台另用真实 `/bin/sh` 实跑入口脚本核对 argv）
   - ⚠️ **验证范围**：在 WSL（Ubuntu 26.04，systemd 259）用改了默认端口的仓库副本端到端实测了 `register` / `unregister` / 状态探测 / 崩溃拉起 / WSL 重启后自启 / 各入口按 Desktop Entry 与 Nautilus 规范被调用时的传参 / 未注册时的 `start`·`restart`·`stop` / 手动实例被注册接管。**真实 Dolphin / Nautilus 桌面下的右键点击尚未验证**（开发机无 Linux 桌面）；snap 打包的 Nautilus 脚本目录可能不同，`register` 检测到会给出警告
   - 📝 订正 README / cli.md 里早已过时的 Windows 菜单名（实际注册的是「通过浏览器打开(&W)」「复制本地服务地址(&X)」，不是「在浏览器中打开 / 复制 URL」）；`AGENTS.md` 记入 systemd 与桌面入口文件的坑
+- 🐛 修复 Linux 上服务由 systemd 托管时"重启后停掉不再起来 / 掉出托管"（上一条功能做端到端实测时发现，范围超出原方案；≤2.0.3 用 sudo 注册的 system 级单元同样受影响）：
+  - 首页「重启」会让服务永久停止：服务原先"自己退出、由子进程拉起新实例"，而 systemd 在主进程一退出时就清空整个单元的 cgroup，拉起用的子进程一并被杀。`u32-ls restart` 虽能起来，但新实例不在单元内，崩溃不再自动拉起。现在已注册时首页「重启」走 `systemctl --user restart`，`u32-ls start` / `restart` / `open` 的自动拉起一律经 systemd，实例始终受托管；systemd 用不了时（没有会话总线等）回退为直接启动并给出警告
+  - 两分钟内第 6 次手动启动会被 systemd 拒绝：单元的 `StartLimitBurst=5` 对手动 `start` 同样计数，被拒后单元一直停着（在首页连点「重启」即可复现）。现在凡用户主动发起的启动/重启前先 `systemctl --user reset-failed` 清空计数；崩溃后的自动拉起不受影响，仍是 120 秒内失败 5 次后放弃
+  - 端口被别的进程占着时 `u32-ls start` 如实以非零码失败，不再误报成功
+  - ✅ 新增 `test/daemon-start.test.js`（打桩 spawn：非 Linux / 未注册时仍走原 spawn 路径；成功、启动后报错、spawn 报错三种结果）
+  - 验证（WSL，Ubuntu 26.04 / systemd 259，改了默认端口的仓库副本，三套端到端脚本共 151 项断言全部通过）：`register` / `unregister` / 状态探测 / 入口文件权限与传参 / 崩溃拉起 / `wsl --terminate` 重启后自启 / 首页注册·重启·停止·取消注册 / CLI restart·stop·start·open / 连续 8 次快速重启 / 未注册时的直接启动 / 网页与 CLI 注册接管手动实例 / 端口被占时 systemd 试满 5 次后放弃、端口释放后 `start` 恢复
 
 ## [2.0.3] - 2026-12-21
 

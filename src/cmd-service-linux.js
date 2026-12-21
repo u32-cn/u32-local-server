@@ -129,10 +129,11 @@ function openWithContent(launcher, entry) {
 
 // ---------- 执行环境 ----------
 
-// systemctl --user：失败时抛出带 stderr 首行的错误（没有会话总线时是 "Failed to connect to bus"）
+// systemctl --user：失败时抛出带 stderr 首行的错误（没有会话总线时是 "Failed to connect to bus"）。
+// 带超时：网页请求处理里也会同步调用，systemctl 卡住不能拖住整个服务
 function systemctl(args, opts = {}) {
   try {
-    return execFileSync('systemctl', ['--user', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
+    return execFileSync('systemctl', ['--user', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 15000 })
   } catch (err) {
     if (opts.ignore) return ''
     const detail = String(err.stderr || err.message).trim().split('\n')[0]
@@ -207,11 +208,46 @@ function serviceMainPid() {
   }
 }
 
-// StartLimitBurst 对手动启动同样计数：单元刚崩溃循环过、或两分钟内被反复启动时，不清计数的话
-// register 的 enable --now 会被拒绝（Start request repeated too quickly）。reset-failed 会清空这个计数；
-// 崩溃后的自动拉起不经过这里，仍受 StartLimit 约束
+// 该进程就是 systemd 单元的主进程 = 实例由 systemd 托管。
+// 不用 INVOCATION_ID 环境变量判断：从被 systemd 接管的终端里手动启动的实例会继承它，造成误判
+function isManagedPid(pid) {
+  return !!pid && pid === serviceMainPid()
+}
+
+function isManagedBySystemd() {
+  return isManagedPid(process.pid)
+}
+
+// StartLimitBurst 对用户手动发起的启动/重启同样计数：两分钟内第 6 次 start 就会被 systemd 拒绝
+// （Start request repeated too quickly），服务会一直停着。reset-failed 会清空这个计数，所以凡是用户主动
+// 发起启动/重启的地方都先做一次；崩溃后的自动拉起不经过这里，仍受 StartLimit 约束
 function resetStartLimit() {
   systemctl(['reset-failed', SERVICE_NAME], { ignore: true })
+}
+
+// 托管状态下的重启必须交给 systemd。本服务"自己退出、由子进程拉起新实例"的做法在这里行不通：
+// 主进程一退出，systemd 会清空整个单元的 cgroup，拉起用的子进程一并被杀，服务就此停住。
+// 用异步 spawn 而不是 execFileSync：同步等待 systemctl 返回期间处理不了 SIGTERM，会卡到超时被 SIGKILL
+function restartViaSystemd() {
+  const { spawn } = require('child_process')
+  resetStartLimit()
+  const child = spawn('systemctl', ['--user', 'restart', SERVICE_NAME], { detached: true, stdio: 'ignore' })
+  child.on('error', () => {})
+  child.unref()
+}
+
+// CLI（u32-ls start / restart）用：已注册用户单元时经 systemd 启动/重启，等它真正应答后返回新主进程号。
+// 自己 spawn 的实例不在单元内，崩溃不会自动拉起。未注册返回 0（调用方走原来的 spawn 路径）；
+// systemd 执行失败、或起来了却不应答（如端口被占）则抛错，由调用方决定是否回退
+async function runViaSystemd(verb) {
+  if (!fs.existsSync(UNIT_PATH)) return 0
+  resetStartLimit()
+  systemctl([verb, SERVICE_NAME])
+  const { port } = loadConfig()
+  if (!(await waitUntilServing(port, 10000))) {
+    throw new Error(`service is not serving on port ${port} (check: journalctl --user -u ${SERVICE_NAME} -n 20)`)
+  }
+  return serviceMainPid()
 }
 
 // 若已有手动 u32-ls start 的实例在跑，先停掉：否则服务实例起来时端口已被占。
@@ -404,6 +440,6 @@ function detect() {
 }
 
 module.exports = {
-  register, unregister, detect, userManagerReachable,
+  register, unregister, detect, userManagerReachable, isManagedBySystemd, isManagedPid, restartViaSystemd, runViaSystemd,
   unitContent, kdeMenuContent, nautilusScriptContent, openWithContent, systemdQuote, desktopExecQuote,
 }

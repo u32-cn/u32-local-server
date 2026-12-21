@@ -51,8 +51,8 @@
 
 ### Linux systemd 托管（2026-12-21 在 WSL 实测踩到，连续修了四轮）
 
-- **服务主进程一退出，systemd 清空整个单元的 cgroup**（`KillMode` 默认 `control-group`）：服务自己拉起的子进程一并被杀。所以从首页发起 `register` 时不能停掉托管实例（本进程就在它的 cgroup 里，停了后面的启用永远执行不到）
-- **`StartLimitBurst` 对手动启动同样计数**：单元里设的是 120 秒 5 次，单元刚崩溃循环过之后 `enable --now` 会被拒绝（`Start request repeated too quickly`）。`register` 启动前先 `systemctl --user reset-failed`（清空计数）；崩溃后的自动拉起不经过它，仍受限制
+- **服务主进程一退出，systemd 清空整个单元的 cgroup**（`KillMode` 默认 `control-group`）：服务自己拉起的"重启/注册"子进程一并被杀。所以托管实例上：首页「重启」必须走 `systemctl --user restart`，不能"自己退出、由子进程拉起新实例"；从首页发起 `register` 时也不能停掉托管实例（本进程就在它的 cgroup 里，停了后面的启用永远执行不到）
+- **`StartLimitBurst` 对手动启动同样计数**：单元里设的是 120 秒 5 次，用户两分钟内第 6 次 `start` / `restart` 就被拒绝（`Start request repeated too quickly`，单元进入 `start-limit-hit` 后一直停着）。凡是用户主动发起的启动/重启前先 `systemctl --user reset-failed`（清空计数）；崩溃后的自动拉起不经过它，仍受限制
 - **`active` 或端口应答都不等于"单元的实例起来了"**：`Type=simple` 的进程起来后才因端口被占退出；端口被别的进程占着时探端口同样得到 200。判定用"单元 `MainPID` == PID 文件里的 PID 且端口应答"（PID 文件只在监听成功后写入），见 `unitIsServing()`
 - **注册的是用户级单元**：`~/.config/systemd/user/`、`systemctl --user`、免 sudo。`sudo u32-ls register` 会装到 root 的用户管理器下且连不上会话总线，代码检测到 `SUDO_USER` 直接拒绝
 - **不在桌面会话里的进程连不上 `systemctl --user`**（SSH 登录、旧版 system 级单元拉起的实例）：网页注册前先探 `userManagerReachable()`，否则是"子进程拉起了却必败"的假受理
@@ -69,6 +69,8 @@
 - WSL 在最后一个 `wsl.exe` 会话结束约 15 秒后自动关停发行版，用户级服务随之停止；验证"重启后自启"用 `wsl.exe --terminate <发行版>` 后再进入
 - Git Bash 调 `wsl.exe` 时 `/mnt/s/...` 形式的参数会被 MSYS 路径转换吃掉：写成 `wsl.exe -d <发行版> -- bash -c "bash /mnt/s/..."` 或 heredoc（`-- bash -ls <<'EOF'`）
 - 一律用改了默认端口的仓库副本测，不碰用户配置与在跑的服务；会直接拉起实例的用例（`u32-ls start` 等）放进 `systemd-run --user` 临时单元里跑，不留在会话进程树里（与上文"会话进程回收陷阱"的纪律一致）
+- **测试脚本断言退出码不能接管道**：`o=$(cmd | grep …); ${PIPESTATUS[0]}` 拿到的是整段子 shell 的状态（恒为 0），"退出码"断言是空的。先原样捕获 `o=$(cmd); rc=$?`，再单独过滤文本
+- 脚本失败时要看完整输出再下结论：同一轮里的多条 FAIL 往往是第一条的连锁反应；`systemctl` 被 `StartLimit` 拒绝时单元的 `Result` 仍是 `exit-code`，证据在 journal 的 `Start request repeated too quickly`
 
 ## 发版纪律
 

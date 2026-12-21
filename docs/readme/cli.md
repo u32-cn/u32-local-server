@@ -56,6 +56,7 @@ npm 全局安装后提供 `u32-ls`（别名 `u32-local-server`）命令。安装
 | 「打开方式」 | `~/.local/share/applications/u32-local-server-open.desktop`、`…-copy-url.desktop` | 总是写。支持 Desktop Entry 的文件管理器都可经右键 → 「打开方式」调用 |
 
 - 查看与排错：`systemctl --user status u32-local-server`、`journalctl --user -u u32-local-server -n 20`
+- **已注册后实例始终受托管**：`u32-ls start`、`u32-ls restart`、`u32-ls stop` 后再启动、`u32-ls open` 的自动拉起，以及首页的重启，都经 systemd 执行；用户主动发起的启动/重启前会清空 systemd 的启动计数，连续重启不会被「Start request repeated too quickly」拒绝。systemd 用不了时（没有会话总线等）回退为直接启动并给出警告。未注册时与以前一样直接启动，不经 systemd
 - 需要 `systemctl --user` 可用（桌面的终端里默认如此）。SSH 登录、未启用 systemd 的容器里可能连不上用户总线；WSL 需先在 `/etc/wsl.conf` 加 `[boot]` 段的 `systemd=true` 再 `wsl --shutdown`
 - **从 ≤ 2.0.3 升级**：旧版用 sudo 注册的是 system 级单元 `/etc/systemd/system/u32-local-server.service`，新版不会自动清理（需要提权），`register` / `unregister` 检测到会提示。手动清一次再重新注册：
   ```bash

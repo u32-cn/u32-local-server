@@ -29,7 +29,23 @@ function run(cmd, argv) {
   }
 }
 
-function startServerInBackground() {
+// Linux 已注册 systemd 用户单元时经 systemd 启动/重启：自己 spawn 的实例不在单元内，崩溃不会自动拉起。
+// 未注册（返回 0）走原来的 spawn 路径；systemd 用不了同样回退，但明确告知
+async function viaSystemd(verb) {
+  try {
+    return await require('./cmd-service-linux').runViaSystemd(verb)
+  } catch (err) {
+    console.error(`Warning: systemd ${verb} failed: ${err.message}`)
+    console.error('Starting outside systemd instead (the service will not be restarted automatically on crash)...')
+    return 0
+  }
+}
+
+async function startServerInBackground() {
+  if (process.platform === 'linux') {
+    const pid = await viaSystemd('start')
+    if (pid) return { pid, logFile: path.join(LOG_DIR, 'server.log') }
+  }
   return new Promise((resolve, reject) => {
     const logFile = path.join(LOG_DIR, 'server.log')
     let child
@@ -158,33 +174,48 @@ function cmdRestart() {
     return
   }
 
-  try {
-    if (process.platform === 'win32') {
-      require('child_process').execSync(`taskkill /PID ${pid} /T /F`, { stdio: 'ignore' })
-    } else {
-      process.kill(pid, 'SIGTERM')
+  const stopThenStart = () => {
+    try {
+      if (process.platform === 'win32') {
+        require('child_process').execSync(`taskkill /PID ${pid} /T /F`, { stdio: 'ignore' })
+      } else {
+        process.kill(pid, 'SIGTERM')
+      }
+
+      let count = 0
+      const interval = setInterval(() => {
+        if (!isProcessRunning(pid)) {
+          clearInterval(interval)
+          try { fs.unlinkSync(PID_FILE) } catch {}
+          stopComplete()
+        }
+
+        if (++count > 50) {
+          clearInterval(interval)
+          console.error('Timeout: Server did not stop gracefully')
+          console.log('Attempting to start anyway...')
+          stopComplete()
+        }
+      }, 100)
+    } catch (err) {
+      console.error(`Failed to stop server: ${err.message}`)
+      console.log('Attempting to start anyway...')
+      stopComplete()
     }
-
-    let count = 0
-    const interval = setInterval(() => {
-      if (!isProcessRunning(pid)) {
-        clearInterval(interval)
-        try { fs.unlinkSync(PID_FILE) } catch {}
-        stopComplete()
-      }
-
-      if (++count > 50) {
-        clearInterval(interval)
-        console.error('Timeout: Server did not stop gracefully')
-        console.log('Attempting to start anyway...')
-        stopComplete()
-      }
-    }, 100)
-  } catch (err) {
-    console.error(`Failed to stop server: ${err.message}`)
-    console.log('Attempting to start anyway...')
-    stopComplete()
   }
+
+  // 正在运行的是 systemd 托管的实例：整个重启交给 systemd，新实例仍在单元内（自己 kill 再拉起会脱离托管）
+  if (process.platform === 'linux' && require('./cmd-service-linux').isManagedPid(pid)) {
+    console.log('Server is managed by systemd, restarting via systemctl --user...')
+    viaSystemd('restart').then((newPid) => {
+      if (!newPid) return stopThenStart()
+      console.log(`Server restarted successfully (PID ${newPid})`)
+      console.log(`URL: http://127.0.0.1:${loadConfig().port}`)
+      process.exit(0)
+    })
+    return
+  }
+  stopThenStart()
 }
 
 function cmdStatus() {

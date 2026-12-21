@@ -405,6 +405,7 @@ location / {
 运行 `u32-ls register` 后（以普通用户执行，**不要加 sudo**——注册的是 systemd 用户级单元，用 sudo 会被拒绝）：
 
 - **开机自启**: 用户级单元 `~/.config/systemd/user/u32-local-server.service`，登录时启动；进程异常退出 3 秒后自动拉起（`u32-ls stop` 正常退出则不拉起）
+- **实例始终受托管**: 已注册后，`u32-ls start` / `restart` / `open` 的自动拉起与首页的重启都经 systemd 执行，崩溃自动拉起不会失效
 - **右键菜单**（按已安装的文件管理器写入，全部在用户目录，动作与 Windows 一致）:
   - **KDE（Dolphin / Konqueror / Krusader）**: 文件、文件夹右键 → 「u32 Local Server」子菜单
   - **GNOME（Nautilus）**: 选中文件/文件夹右键 → 「脚本」子菜单（空白处右键菜单里没有）
@@ -487,6 +488,7 @@ node test/bridge.test.js  # 默认打 http://127.0.0.1:19527，可传自定义 b
 ```bash
 node test/browser-open.test.js        # 开浏览器的三平台分发（打桩 spawn，不真的弹浏览器）
 node test/cmd-service-linux.test.js   # Linux 自启单元 / 菜单入口 / 启动器模板；非 Windows 平台另用真实 /bin/sh 实跑入口脚本核对 argv
+node test/daemon-start.test.js        # daemon 的后台启动：非 Linux / 未注册时仍走原 spawn 路径（打桩 spawn，不真的起服务）
 ```
 
 ### 架构

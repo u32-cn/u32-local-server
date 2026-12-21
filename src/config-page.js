@@ -503,6 +503,13 @@ function handleApi(req, res) {
 function triggerDaemonCmd(cmd) {
   const { spawn } = require('child_process')
   try {
+    // Linux 且由 systemd 托管时，重启交给 systemd：托管的实例不能"自己退出、由子进程拉起"，
+    // 主进程一退出整个单元的 cgroup 会被清空，拉起用的子进程一并被杀（见 cmd-service-linux.js）
+    if (cmd === 'restart' && process.platform === 'linux' && require('./cmd-service-linux').isManagedBySystemd()) {
+      logger.info(`[INFO] Managed by systemd: restarting via systemctl --user\n`)
+      require('./cmd-service-linux').restartViaSystemd()
+      return
+    }
     const target = `"${process.execPath}" "${process.argv[1]}" ${cmd}`
     let child
     if (process.platform === 'win32') {
