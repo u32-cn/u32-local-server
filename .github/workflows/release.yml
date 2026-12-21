@@ -44,18 +44,25 @@ jobs:
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
-      # 回读校验：只查版本级 endpoint——dist-tags 与 npm view 受缓存/镜像同步延迟影响，不能作判据
+      # 回读校验：只查版本级 endpoint——dist-tags 与 npm view 受缓存/镜像同步延迟影响，不能作判据。
+      # registry 复制有延迟（v2.0.0 实测 publish 后立即回读 404），按 30s 间隔重试最多 5 次
       - name: Verify published version on registry
         shell: bash
         run: |
           pkg="$(node -p "require('./package.json').version")"
           reg="$(node -p "require('./package.json').publishConfig.registry")"
-          code="$(curl -s -o /dev/null -w '%{http_code}' "$reg/u32-local-server/$pkg")"
-          if [ "$code" != "200" ]; then
-            echo "::error::官方源回读 $reg/u32-local-server/$pkg 返回 $code"
-            exit 1
-          fi
-          echo "官方源已可安装：$reg/u32-local-server/$pkg"
+          code="000"
+          for i in 1 2 3 4 5; do
+            code="$(curl -s -o /dev/null -w '%{http_code}' "$reg/u32-local-server/$pkg")"
+            if [ "$code" = "200" ]; then
+              echo "官方源已可安装：$reg/u32-local-server/$pkg"
+              exit 0
+            fi
+            echo "第 $i 次回读返回 $code，30s 后重试…"
+            sleep 30
+          done
+          echo "::error::官方源回读 $reg/u32-local-server/$pkg 重试 5 次仍失败（最后一次 $code）"
+          exit 1
 
       - name: Extract release notes
         shell: bash

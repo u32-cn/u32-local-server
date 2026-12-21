@@ -2,6 +2,10 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.0.1] - 2026-12-21
+
+- 🐛 修复 npm 版右键菜单/开机自启 VBS 命令行缺分隔：`node` 与入口脚本两个引号字符串相接丢失空格（`node.exeC:\...\index.js`），执行报 0x80070002 文件未找到。SEA 时代 entry 为空未暴露，npm 成为唯一方式后必现；同修 release.yml 官方源回读步骤加重试（30s×5），避免 registry 复制延迟误报发版失败
+
 ## [2.0.0] - 2026-12-21
 
 - 🐛 register 生成的 VBS 脚本改写入 `~/.u32-local-server/runtime/`（原写在包目录 `runtime/`，`npm i -g` 升级会连同包目录一起删掉，导致开机自启与右键菜单失效、需重新 register）；`unregister` 顺带兜底清理旧位置的 3 个 VBS。修复 `u32-ls access` 引用未定义变量抛 `ReferenceError`；未知命令不再落入前台启动服务，改为明确报错并以退出码 1 结束
