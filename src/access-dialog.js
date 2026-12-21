@@ -11,38 +11,10 @@
 
 const fs = require('fs')
 const path = require('path')
-const crypto = require('crypto')
 const { loadConfig, saveConfig, resolvePath } = require('./config')
 const logger = require('./logger')
-
-const TOKEN_TTL_MS = 10 * 60 * 1000
-// token 池上限：防御性的小内存护栏，正常使用远远用不到
-const TOKEN_MAX = 32
-
-// { token: expiresAt }
-const tokens = new Map()
-
-function issueToken() {
-  const now = Date.now()
-  // 清过期
-  for (const [t, exp] of tokens) {
-    if (exp < now) tokens.delete(t)
-  }
-  while (tokens.size >= TOKEN_MAX) {
-    tokens.delete(tokens.keys().next().value)
-  }
-  const token = crypto.randomBytes(32).toString('hex')
-  tokens.set(token, now + TOKEN_TTL_MS)
-  return token
-}
-
-function consumeToken(token) {
-  if (!token || typeof token !== 'string') return false
-  const exp = tokens.get(token)
-  if (!exp || exp < Date.now()) return false
-  tokens.delete(token)
-  return true
-}
+const { entryPath } = require('./permission')
+const { issueToken, consumeToken, peekToken } = require('./page-token').createTokenStore()
 
 // —— 目录浏览（从旧 cmd-access.js 迁移，行为一致） ——
 
@@ -418,10 +390,6 @@ function readBody(req, cb) {
   })
 }
 
-function entryPath(e) {
-  return typeof e === 'string' ? e : e.path
-}
-
 function serve(req, res, url) {
   // 禁 iframe（外部 clickjacking 防线）；本页需要被 /config 与自身同源 iframe 使用
   const frameGuard = {
@@ -447,8 +415,7 @@ function serve(req, res, url) {
 
   if (req.method === 'GET' && url.pathname === '/access-dialog/api/ls') {
     const token = url.searchParams.get('t') || ''
-    const exp = tokens.get(token)
-    if (!exp || exp < Date.now()) return sendJson(res, 403, { ok: false, error: 'invalid token' })
+    if (!peekToken(token)) return sendJson(res, 403, { ok: false, error: 'invalid token' })
     return sendJson(res, 200, listDirs(url.searchParams.get('path') || ''))
   }
 

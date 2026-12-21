@@ -7,38 +7,11 @@
 // - 页面只展示 origin 原文与固定文案，不渲染 query 中其他内容，防钓鱼文案
 // 纯 Node 内置模块，跨平台同一份代码。
 
-const crypto = require('crypto')
 const { loadConfig, saveConfig, normalizeOrigin, normalizeOrigins } = require('./config')
 const origins = require('./origins')
 const logger = require('./logger')
 const { escapeHtml } = require('./utils')
-
-const TOKEN_TTL_MS = 10 * 60 * 1000
-const TOKEN_MAX = 32
-
-// { token: expiresAt }
-const tokens = new Map()
-
-function issueToken() {
-  const now = Date.now()
-  for (const [t, exp] of tokens) {
-    if (exp < now) tokens.delete(t)
-  }
-  while (tokens.size >= TOKEN_MAX) {
-    tokens.delete(tokens.keys().next().value)
-  }
-  const token = crypto.randomBytes(32).toString('hex')
-  tokens.set(token, now + TOKEN_TTL_MS)
-  return token
-}
-
-function consumeToken(token) {
-  if (!token || typeof token !== 'string') return false
-  const exp = tokens.get(token)
-  if (!exp || exp < Date.now()) return false
-  tokens.delete(token)
-  return true
-}
+const { issueToken, consumeToken } = require('./page-token').createTokenStore()
 
 function renderPage(origin, token, invalid) {
   const title = '可信来源授权'

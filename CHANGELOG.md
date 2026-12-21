@@ -4,6 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+- ♻️ 代码精简重构第三批（token 逻辑收敛，功能零变化）：新增 `src/page-token.js` 导出 `createTokenStore()`（`issueToken` 一次性签发 / `consumeToken` 单次核销 / `peekToken` 只读校验），`/access-dialog` 与 `/source-allow` 两页共用；令牌规则一字不改（32 字节 hex、10 分钟 TTL、池上限 32、签发先清过期）。`access-dialog` 的 `entryPath` 改用 `permission.js` 正本（补导出）。`readBody` 两份行为有差异，按决策保留不动。实测：页面流程授权落盘 → 同 token 复用 403 → 外部无 token 直调 grant 403
 - ♻️ 代码精简重构第二批（引导页去重，功能零变化）：新增 `src/guide-common.js`，收敛 `/access-guide`、`/source-guide`、`/picker-guide` 三页逐字相同的内联 CSS（拆头/中/尾三段连续公共块）与 `showResult` 客户端脚本片段，`serve` 统一为 `serveGuide` 工厂（picker 的 CORS 头经 extraHeaders 保留）。三页渲染输出经逐字节 diff 验证与重构前完全一致；`poll` / `openCentered`（弹窗尺寸不同）/ `renderCards` 存在真实差异，按方案保留
 - ♻️ 代码精简重构第一批（纯函数抽取，功能零变化）：`escapeHtml` 四份本地副本（`access-guide` / `source-guide` / `picker-guide` / `source-allow`）删除，统一 `require('./utils')` 正本；`status-page.js` 删本地 `pad2` / `fmtDuration`（改用 `fmt.js`）；picker 客户端把逐字相同的 `parentName`、`normInput` 收敛到 `ui.js` 导出（`main.js` 的防御式 `parentName` / `joinPath` 与 `getJson` 存在真实差异，按方案保留不动）
 - 📝 `docs/readme/installation.md` 新增「卸载」节：Windows 安装包版走系统卸载（卸载器自动 stop → tray-stop → unregister）；npm 全局版须先 `u32-ls stop` / `tray-stop` / `unregister` 再 `npm uninstall -g`（反过来做会遗留运行中进程与 HKCU Run 自启项）；附卸载验证命令与 `~/.u32-local-server/` 保留说明；`docs/llms.txt` 索引同步

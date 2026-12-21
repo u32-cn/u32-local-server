@@ -35,4 +35,4 @@ function isWritable(filePath, config) {
   return typeof a === 'object' ? a.write === true : false
 }
 
-module.exports = { isAllowed, isWritable, matchAllow }
+module.exports = { isAllowed, isWritable, matchAllow, entryPath }
