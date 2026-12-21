@@ -1,7 +1,7 @@
 // picker 列表渲染：排序 / 搜索与类型过滤 / 隐藏项过滤 / 详细信息与大图标视图
 // 视图与排序状态放在共享 state 上，main.js 只负责事件绑定与选中动作
 
-import { escapeHtml as esc, escapeAttr as escAttr, icon } from './ui.js'
+import { escapeHtml as esc, escapeAttr as escAttr, icon, parentName } from './ui.js'
 
 const HIDDEN_KEY = 'u32picker.showHidden'
 
@@ -23,12 +23,6 @@ export function setShowHidden(v) {
 
 function joinPath(base, name) {
   return base.replace(/\/+$/, '') + '/' + name
-}
-
-function parentName(p) {
-  const t = p.replace(/\/+$/, '')
-  const segs = t.split('/')
-  return segs[segs.length - 1] || p
 }
 
 function fmtSize(n) {

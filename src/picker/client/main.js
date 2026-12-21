@@ -1,7 +1,7 @@
 // picker 主入口：状态机、事件绑定、模式提交、postMessage 回传
 // 依赖注入：list.js（列表渲染）、nav.js（导航/侧栏）、actions.js（工具条/右键菜单动作）、ui.js（图标与自绘弹窗）
 
-import { loadIcons, mountIcons, showMessage, showConfirm, escapeHtml } from './ui.js'
+import { loadIcons, mountIcons, showMessage, showConfirm, escapeHtml, normInput } from './ui.js'
 import { createList, typeFilterExts, getShowHidden, setShowHidden } from './list.js'
 import { createNav } from './nav.js'
 import { createActions, rememberFilename } from './actions.js'
@@ -97,10 +97,6 @@ function parentName(p) {
 
 function joinPath(base, name) {
   return String(base || '').replace(/\/+$/, '') + '/' + name
-}
-
-function normInput(v) {
-  return String(v || '').trim().replace(/^["']|["']$/g, '').replace(/\\+/g, '/')
 }
 
 // ---------- 回传宿主 ----------

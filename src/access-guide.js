@@ -3,6 +3,7 @@
 // 试用直接弹窗打开 /access-dialog（token 服务端签发，本页不接触），授权完成后轮询允许列表展示 diff
 
 const logger = require('./logger')
+const { escapeHtml } = require('./utils')
 
 const CARDS = [
   {
@@ -40,15 +41,6 @@ const CARDS = [
     ].join('\n'),
   },
 ]
-
-function escapeHtml(s) {
-  return String(s)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;')
-}
 
 function renderCards() {
   return CARDS.map((c, i) => (

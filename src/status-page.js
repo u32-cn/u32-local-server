@@ -378,17 +378,6 @@ function esc(s) {
   return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
 }
 
-function pad2(n) { return String(n).padStart(2, '0') }
-
-function fmtDuration(sec) {
-  sec = Math.max(0, Math.floor(sec || 0))
-  const d = Math.floor(sec / 86400)
-  const h = Math.floor((sec % 86400) / 3600)
-  const m = Math.floor((sec % 3600) / 60)
-  const s = sec % 60
-  return (d > 0 ? d + 'd ' : '') + pad2(h) + ':' + pad2(m) + ':' + pad2(s)
-}
-
 function tickUptime() {
   const text = fmtDuration((Date.now() - startedAt) / 1000)
   document.querySelectorAll('[data-live="uptime"]').forEach(el => { el.textContent = text })

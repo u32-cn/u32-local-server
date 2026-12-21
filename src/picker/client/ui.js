@@ -18,6 +18,18 @@ export function escapeAttr(s) {
   return escapeHtml(s)
 }
 
+// 路径工具：取路径最后一段名（尾斜杠归零后取末段，空则回退原文）
+export function parentName(p) {
+  const t = p.replace(/\/+$/, '')
+  const segs = t.split('/')
+  return segs[segs.length - 1] || p
+}
+
+// 输入框内容规范化：去首尾引号、反斜杠转正斜杠（服务端 resolvePath 再展开 ~/）
+export function normInput(v) {
+  return String(v || '').trim().replace(/^["']|["']$/g, '').replace(/\\+/g, '/')
+}
+
 export function icon(name, cls) {
   return '<svg class="ico' + (cls ? ' ' + cls : '') + '" aria-hidden="true"><use href="#i-' + name + '"></use></svg>'
 }

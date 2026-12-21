@@ -11,6 +11,7 @@ const crypto = require('crypto')
 const { loadConfig, saveConfig, normalizeOrigin, normalizeOrigins } = require('./config')
 const origins = require('./origins')
 const logger = require('./logger')
+const { escapeHtml } = require('./utils')
 
 const TOKEN_TTL_MS = 10 * 60 * 1000
 const TOKEN_MAX = 32
@@ -37,15 +38,6 @@ function consumeToken(token) {
   if (!exp || exp < Date.now()) return false
   tokens.delete(token)
   return true
-}
-
-function escapeHtml(s) {
-  return String(s)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;')
 }
 
 function renderPage(origin, token, invalid) {

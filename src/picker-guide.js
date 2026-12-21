@@ -4,6 +4,7 @@
 // 协议来源：/picker 回传 postMessage { source:'u32-picker', action, mode, selection, ... }，弹窗选完自关
 
 const logger = require('./logger')
+const { escapeHtml } = require('./utils')
 
 // 三种模式卡片定义：URL 参数与回传协议严格对应 src/picker/page.js 与 docs/readme/picker.md
 const CARDS = [
@@ -73,15 +74,6 @@ const CARDS = [
     ].join('\n'),
   },
 ]
-
-function escapeHtml(s) {
-  return String(s)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;')
-}
 
 function renderCards() {
   return CARDS.map((c, i) => (

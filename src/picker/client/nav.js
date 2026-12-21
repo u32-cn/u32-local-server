@@ -1,6 +1,6 @@
 // picker 导航：API 调用、导航历史、地址栏面包屑、侧栏（最近访问 + 允许的目录）
 
-import { showMessage, showMenu, icon, escapeHtml, escapeAttr } from './ui.js'
+import { showMessage, showMenu, icon, escapeHtml, escapeAttr, parentName, normInput } from './ui.js'
 
 const RECENT_KEY = 'u32picker.recent'
 const LAST_KEY = 'u32picker.last'
@@ -21,17 +21,6 @@ function saveJson(key, value) {
   } catch {
     // 隐私模式/配额满时静默失败，不阻塞主流程
   }
-}
-
-// 输入框内容规范化：去首尾引号、反斜杠转正斜杠（服务端 resolvePath 再展开 ~/）
-function normInput(v) {
-  return String(v || '').trim().replace(/^["']|["']$/g, '').replace(/\\+/g, '/')
-}
-
-function parentName(p) {
-  const t = p.replace(/\/+$/, '')
-  const segs = t.split('/')
-  return segs[segs.length - 1] || p
 }
 
 export function createNav({ els, state, cfg, onLoaded, onFilePath }) {

@@ -4,15 +4,7 @@
 
 const logger = require('./logger')
 const { normalizeOrigins } = require('./config')
-
-function escapeHtml(s) {
-  return String(s)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;')
-}
+const { escapeHtml } = require('./utils')
 
 function renderScript() {
   // 贴到该站点浏览器控制台执行：列目录（只读）→ 注册桥
