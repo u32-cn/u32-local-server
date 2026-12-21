@@ -274,7 +274,9 @@ async function registerAutostart(launcher) {
   process.stdout.write(`[CMD-SERVICE] Writing LaunchAgent: ${PLIST_PATH}\n`)
   fs.mkdirSync(LOG_DIR, { recursive: true })
   writePlist(plistJob(launcher), PLIST_PATH)
-  const pid = parseInt((fs.readFileSync(PID_FILE, 'utf-8').trim() || '0'), 10) || 0
+  // PID 文件由服务实例在监听成功后写入；全新机器上不存在，按 0 处理（未托管 → 走 bootstrap）
+  let pid = 0
+  try { pid = parseInt(fs.readFileSync(PID_FILE, 'utf-8').trim(), 10) || 0 } catch {}
   if (isManagedPid(pid)) {
     // 正在跑的就是 launchd 托管的实例：bootstrap 会报 already bootstrapped，保持运行即可
     // （从首页发起注册时本进程就由 launchd 拉起，不能动它）

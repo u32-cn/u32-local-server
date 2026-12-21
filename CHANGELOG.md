@@ -2,6 +2,10 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.1.1] - 2026-12-21
+
+- 🐛 修复 macOS 上全新机器 `u32-ls register` 必失败：`registerAutostart` 读取 `~/.u32-local-server/server.pid` 没有 try/catch，全新机器上该文件不存在（服务从未运行过），`readFileSync` 抛异常导致自启注册总是失败（右键菜单仍会装上）。现按"文件不存在 = 未托管 = 0"处理，走正常 bootstrap。2.1.0 引入，仅影响 macOS；Windows / Linux 不受影响
+
 ## [2.1.0] - 2026-12-21
 
 - 🐛 修复 macOS 下 `u32-ls copy-url` 不可用：`cmd-copy-url.js` 没有 darwin 分支，落入 Linux 分支去找 `xclip` / `wl-copy`（macOS 两者皆无），最终报 `no clipboard tool found`。现改用系统自带的 `pbcopy`（与 Windows 的 `clip` 一样经 stdin 写入，不带尾随换行）
