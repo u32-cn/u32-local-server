@@ -318,4 +318,4 @@ function collect(config, server) {
   return snap
 }
 
-module.exports = { collect, recordRequest, PROC_STARTED_AT }
+module.exports = { collect, recordRequest }

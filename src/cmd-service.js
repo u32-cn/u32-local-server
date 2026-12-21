@@ -419,4 +419,4 @@ function run(argv) {
   }
 }
 
-module.exports = { run, getVbsPath }
+module.exports = { run }

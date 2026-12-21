@@ -178,4 +178,4 @@ function serve(req, res, url, config) {
   return sendJson(res, 404, { ok: false, error: 'Not Found' })
 }
 
-module.exports = { serve, getRoots, typeLabelOf, API_PREFIX }
+module.exports = { serve, getRoots }

@@ -307,4 +307,4 @@ function serve(req, res, config) {
   })
 }
 
-module.exports = { serve, ACTIONS }
+module.exports = { serve }

@@ -45,4 +45,4 @@ function serve(req, res, url) {
   res.end(content)
 }
 
-module.exports = { serve, ASSETS }
+module.exports = { serve }

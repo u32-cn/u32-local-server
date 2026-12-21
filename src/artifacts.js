@@ -237,4 +237,4 @@ function isValidArtifactId(id) {
   return /^\d{8}-\d{6}-[^\s\\/]{1,64}(\.[A-Za-z0-9]+)?(-\d+)?$/.test(id)
 }
 
-module.exports = { init, upload, get, stats, clearAll, clearFromCli, openDir, isValidArtifactId, limits: () => cfg }
+module.exports = { init, upload, get, stats, clearAll, clearFromCli, openDir, isValidArtifactId }

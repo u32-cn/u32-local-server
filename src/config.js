@@ -210,4 +210,4 @@ function getLiveConfig() {
   }
 }
 
-module.exports = { loadConfig, saveConfig, resolveConfig, resolvePath, getLiveConfig, CONFIG_FILE, CONFIG_DIR, getDefaultConfig, normalizeOrigin, normalizeOrigins }
+module.exports = { loadConfig, saveConfig, resolveConfig, resolvePath, getLiveConfig, CONFIG_FILE, getDefaultConfig, normalizeOrigin, normalizeOrigins }

@@ -218,4 +218,4 @@ function renderPage(config, opts) {
 </html>`
 }
 
-module.exports = { serve, renderPage, parseOptions, MODES }
+module.exports = { serve, renderPage }
