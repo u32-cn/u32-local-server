@@ -104,22 +104,15 @@ if (cmd === 'gen-dir-listing') {
 if (cmd === 'access') {
   // 访问规则授权对话框（薄壳）：打开主服务内的 /access-dialog 页面，由用户点「允许」写入 allow。
   // 这是应用内唯一的访问规则写入口，禁止程序化写配置；不再起任何临时服务。
-  const { spawn } = require('child_process')
   const { resolvePath } = require('./config')
+  const { openExternal } = require('./browser-open')
   const { port } = loadConfig()
   const input = String(process.argv[3] || '').trim()
   const q = input ? '?path=' + encodeURIComponent(resolvePath(input)) : ''
   const url = `http://127.0.0.1:${port}/access-dialog${q}`
-  try {
-    if (process.platform === 'win32') {
-      spawn('cmd', ['/c', 'start', '""', url], { detached: true, stdio: 'ignore', windowsHide: true }).unref()
-    } else {
-      spawn('xdg-open', [url], { detached: true, stdio: 'ignore' }).unref()
-    }
-    process.stderr.write(`[ACCESS] ${url}\n`)
-  } catch (err) {
-    process.stderr.write(`[ACCESS] 打开浏览器失败（${err.message}），请手动访问：${url}\n`)
-  }
+  // 先打印地址再拉浏览器：打开失败时（browser-open 只记日志不抛错）用户仍能手动访问
+  process.stderr.write(`[ACCESS] ${url}\n`)
+  openExternal(url)
   return
 }
 

@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+- 🐛 修复 macOS 下 `u32-ls copy-url` 不可用：`cmd-copy-url.js` 没有 darwin 分支，落入 Linux 分支去找 `xclip` / `wl-copy`（macOS 两者皆无），最终报 `no clipboard tool found`。现改用系统自带的 `pbcopy`（与 Windows 的 `clip` 一样经 stdin 写入，不带尾随换行）
+- 🐛 修复 macOS 下 `u32-ls open`、`u32-ls access` 不可用：两处（`cmd-open.js`、`src/index.js` 的 `access`）在非 Windows 平台写死 `xdg-open`，macOS 没有该命令。现统一调用 `browser-open.js` 的 `openExternal()`（Windows `cmd /c start` / macOS `open` / Linux `xdg-open`），仓库内三份重复的平台分叉收敛为一份；拉起浏览器失败由静默崩溃改为记日志，`access` 先打印地址再开浏览器，失败时仍可手动访问
+- 🐛 修复首页服务状态在 macOS 上把 `platform` 报成 `linux`：`service-status.js` 原先非 Windows 一律走 Linux 探测。macOS 暂不支持 `register`，现如实返回 `platform: "darwin"`、两项均为未注册
+- ✅ 新增 `test/browser-open.test.js`：打桩 `spawn` 覆盖三平台分发与"拉起失败不外抛"，不弹浏览器
+- ⚠️ 以上 macOS 分支的验证方式为静态核对 + 打桩验证（在 Windows 上伪装 `process.platform` 跑真实命令入口，确认选中 `open` / `pbcopy`），**未经 macOS 真机验证**（开发机无 Mac）
+
 ## [2.0.3] - 2026-12-21
 
 - 🐛 **真正修复** npm 版右键菜单/开机自启全部失效（`0x80070002` 文件未找到）。根因：VBS 字符串字面量两端的 `"` 是定界符不进内容，`getLaunchPrefix` 在 JS 侧给路径包的引号被 VBS 吃掉，`ws.Run` 实际拿到无引号的 `C:\Program Files\nodejs\node.exe ...`，按 `C:\Program` 找文件。2.0.1（补空格）与 2.0.2（去 `\\` 双写）各修掉一个伴生症状但都没碰到这一层，且两次都未端到端实跑 VBS 就发版。现改为返回裸路径、由 VBS 模板用 `Chr(34)` 包引号；`AGENTS.md` 记入教训。验证：用真实模板生成 3 个 VBS，探针入口替代 `index.js`，`cscript` 实跑，node 实收 `argv` 为 `["open","S:\\tmp\\test dir\\my pic.jpg"]`（含空格路径完整），修复前模板同样方法复现 `err=-2147024894`

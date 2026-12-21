@@ -42,16 +42,21 @@ function run(argv) {
 
   const platform = process.platform
   process.stdout.write(`[CMD-COPY-URL] Platform: ${platform}\n`)
+  const onCopied = (err) => {
+    if (err) {
+      process.stderr.write(`[CMD-COPY-URL] ERROR: Failed to copy to clipboard: ${err.message}\n`)
+      process.exit(1)
+    }
+    process.stdout.write('[CMD-COPY-URL] URL copied to clipboard successfully\n')
+    process.exit(0)
+  }
   if (platform === 'win32') {
     process.stdout.write(`[CMD-COPY-URL] Copying to clipboard using clip.exe\n`)
-    copyViaStdin('clip', [], url, (err) => {
-      if (err) {
-        process.stderr.write(`[CMD-COPY-URL] ERROR: Failed to copy to clipboard: ${err.message}\n`)
-        process.exit(1)
-      }
-      process.stdout.write(`[CMD-COPY-URL] URL copied to clipboard successfully\n`)
-      process.exit(0)
-    })
+    copyViaStdin('clip', [], url, onCopied)
+  } else if (platform === 'darwin') {
+    // macOS 自带 pbcopy：与 clip 一样从 stdin 读取，不经 shell、不带尾随换行
+    process.stdout.write('[CMD-COPY-URL] Copying to clipboard using pbcopy\n')
+    copyViaStdin('pbcopy', [], url, onCopied)
   } else {
     // Linux：探测可用的剪贴板工具（X11 用 xclip，Wayland 用 wl-copy），都没有则给安装提示
     exec('command -v xclip >/dev/null 2>&1 && echo xclip || (command -v wl-copy >/dev/null 2>&1 && echo wl-copy) || echo none',
@@ -65,14 +70,7 @@ function run(argv) {
         }
         process.stdout.write(`[CMD-COPY-URL] Copying to clipboard using ${tool}\n`)
         const args = tool === 'wl-copy' ? [] : ['-selection', 'clipboard', '-in']
-        copyViaStdin(tool, args, url, (err2) => {
-          if (err2) {
-            process.stderr.write(`[CMD-COPY-URL] ERROR: Failed to copy to clipboard: ${err2.message}\n`)
-            process.exit(1)
-          }
-          process.stdout.write(`[CMD-COPY-URL] URL copied to clipboard successfully\n`)
-          process.exit(0)
-        })
+        copyViaStdin(tool, args, url, onCopied)
       })
   }
 }

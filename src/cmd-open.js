@@ -1,11 +1,11 @@
 const http = require('http')
 const path = require('path')
 const os = require('os')
-const { spawn } = require('child_process')
 const { loadConfig } = require('./config')
 const { toUrlPath } = require('./cmd-url')
 const { toPosix } = require('./posix-path')
 const { startServerInBackground } = require('./daemon')
+const { openExternal } = require('./browser-open')
 
 function checkServer(port) {
   return new Promise((resolve) => {
@@ -49,12 +49,7 @@ async function run(argv) {
 
     const url = `http://127.0.0.1:${config.port}/`
     process.stdout.write(`[CMD-OPEN] Opening URL: ${url}\n`)
-    const platform = process.platform
-    if (platform === 'win32') {
-      spawn('cmd', ['/c', 'start', '""', url], { detached: true, stdio: 'ignore', windowsHide: true }).unref()
-    } else {
-      spawn('xdg-open', [url], { detached: true, stdio: 'ignore' }).unref()
-    }
+    openExternal(url)
     process.exit(0)
   }
 
@@ -87,16 +82,9 @@ async function run(argv) {
   const urlPath = toUrlPath(resolved)
   const url = `http://localhost:${config.port}${urlPath}`
   process.stdout.write(`[CMD-OPEN] Opening URL: ${url}\n`)
-
-  const platform = process.platform
-  process.stdout.write(`[CMD-OPEN] Platform: ${platform}\n`)
-  if (platform === 'win32') {
-    spawn('cmd', ['/c', 'start', '""', url], { detached: true, stdio: 'ignore', windowsHide: true }).unref()
-    process.stdout.write(`[CMD-OPEN] Launched browser on Windows\n`)
-  } else {
-    spawn('xdg-open', [url], { detached: true, stdio: 'ignore' }).unref()
-    process.stdout.write(`[CMD-OPEN] Launched browser on Linux/Unix\n`)
-  }
+  // 平台差异（Windows cmd start / macOS open / Linux xdg-open）收敛在 browser-open，这里不再分叉
+  openExternal(url)
+  process.stdout.write('[CMD-OPEN] Launched browser\n')
 
   process.stdout.write('[CMD-OPEN] Done.\n')
   process.exit(0)

@@ -52,12 +52,18 @@ function detectLinux() {
   return { platform: 'linux', autostart, contextMenu: false, degraded: false }
 }
 
+// macOS 暂不支持 register（cmd-service.js 直接报不支持），两项恒为未注册；探测不会失败
+function detectDarwin() {
+  return { platform: 'darwin', autostart: false, contextMenu: false, degraded: false }
+}
+
 function detect() {
   const now = Date.now()
   if (cache && now - cacheAt < CACHE_TTL_MS) return cache
   let result
   try {
-    result = process.platform === 'win32' ? detectWindows() : detectLinux()
+    const { platform } = process
+    result = platform === 'win32' ? detectWindows() : platform === 'darwin' ? detectDarwin() : detectLinux()
   } catch {
     result = { platform: process.platform, autostart: false, contextMenu: false, degraded: true }
   }
