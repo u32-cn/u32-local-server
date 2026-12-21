@@ -2,13 +2,18 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.0.3] - 2026-12-21
+
+- 🐛 **真正修复** npm 版右键菜单/开机自启全部失效（`0x80070002` 文件未找到）。根因：VBS 字符串字面量两端的 `"` 是定界符不进内容，`getLaunchPrefix` 在 JS 侧给路径包的引号被 VBS 吃掉，`ws.Run` 实际拿到无引号的 `C:\Program Files\nodejs\node.exe ...`，按 `C:\Program` 找文件。2.0.1（补空格）与 2.0.2（去 `\\` 双写）各修掉一个伴生症状但都没碰到这一层，且两次都未端到端实跑 VBS 就发版。现改为返回裸路径、由 VBS 模板用 `Chr(34)` 包引号；`AGENTS.md` 记入教训。验证：用真实模板生成 3 个 VBS，探针入口替代 `index.js`，`cscript` 实跑，node 实收 `argv` 为 `["open","S:\\tmp\\test dir\\my pic.jpg"]`（含空格路径完整），修复前模板同样方法复现 `err=-2147024894`
+- 🐛 Linux `register` 生成 systemd 单元：`ExecStart` 路径含空格时被拆成多个参数（旧代码 `.replace(/"/g, '')` 剥引号所致），现 node 与入口均加引号；`stopRunningInstance` 的 stop 命令同步
+
 ## [2.0.2] - 2026-12-21
 
-- 🐛 修复 register 生成的 VBS 路径双写反斜杠：`getLaunchPrefix` 用 `JSON.stringify` 包引号，其输出是 JSON 转义文本，路径里的 `\` 变成字面 `\\` 两个字符，`ws.Run` 报 0x80070002 文件未找到（右键菜单/开机自启全挂；2.0.1 修的缺分隔是同一函数的另一个错，两个一起才完整）。改为手工包引号 `'"' + p + '"'`；`release.yml` 回读步骤改 `continue-on-error`（v2.0.1 实测版本端点 CDN 复制可超 2.5 分钟，不应阻塞 Release 创建）
+- 🐛 修复 register 生成的 VBS 路径双写反斜杠（伴生症状，未修到根因，见 2.0.3）：`getLaunchPrefix` 用 `JSON.stringify` 包引号，其输出是 JSON 转义文本，路径里的 `\` 变成字面 `\\` 两个字符。改为手工包引号 `'"' + p + '"'`（引号仍被 VBS 吃掉）；`release.yml` 回读步骤改 `continue-on-error`（v2.0.1 实测版本端点 CDN 复制可超 2.5 分钟，不应阻塞 Release 创建）
 
 ## [2.0.1] - 2026-12-21
 
-- 🐛 修复 npm 版右键菜单/开机自启 VBS 命令行缺分隔：`node` 与入口脚本两个引号字符串相接丢失空格（`node.exeC:\...\index.js`），执行报 0x80070002 文件未找到。SEA 时代 entry 为空未暴露，npm 成为唯一方式后必现；同修 release.yml 官方源回读步骤加重试（30s×5），避免 registry 复制延迟误报发版失败
+- 🐛 修复 npm 版右键菜单/开机自启 VBS 命令行缺分隔（伴生症状，未修到根因，见 2.0.3）：`node` 与入口脚本两个引号字符串相接丢失空格。同修 release.yml 官方源回读步骤加重试（30s×5），避免 registry 复制延迟误报发版失败
 
 ## [2.0.0] - 2026-12-21
 

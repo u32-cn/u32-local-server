@@ -41,6 +41,14 @@
 
 端口 `19527` 被占用时**不要改项目配置**，报给用户处理。
 
+### register 生成的 VBS / systemd 路径引号（2026-12-21 连发三版才修对，用户已明确要求记住）
+
+`cmd-service.js` 的 `getLaunchPrefix()` 返回**裸路径**，不含任何引号；引号由各消费方按自己的语法加：
+
+- **VBS**：字符串字面量两端的 `"` 是**定界符不进内容**。要 nodeCmd 里真有引号，只能写 `Chr(34) & "path" & Chr(34)`（或 `""path""`）。在 JS 侧用 `'"' + p + '"'` 嵌进模板，引号会被 VBS 吃掉，`ws.Run` 拿到无引号的 `C:\Program Files\nodejs\node.exe ...`，按 `C:\Program` 找文件报 `0x80070002`；用 `JSON.stringify` 还会额外把 `\` 双写
+- **systemd**：`ExecStart` 路径含空格要加引号（`"${node}" "${entry}" start`），不能像旧代码那样 `.replace(/"/g, '')` 剥掉
+- **改完必须端到端实跑**：用真实模板函数生成 VBS，把 `index.js` 换成写 argv 的探针脚本，`cscript //nologo` 跑一遍看 node 实收 `argv`——不要只 `node --check`、不要手写复刻 VBS、不要只看 `rc=0`。SEA 时代 node 路径在用户目录无空格，这错埋了很久；npm 版 node 在 `C:\Program Files` 必炸
+
 ## 发版纪律
 
 - **tag 必须显式推到 github remote**：`git push github vX.Y.Z`。origin（codeup）只是镜像，**不触发 GitHub Actions**；tag 不上 GitHub 就没有 npm publish 和 GitHub Release
