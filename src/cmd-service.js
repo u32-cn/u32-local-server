@@ -51,7 +51,7 @@ function getVbsPath() {
 
 function getVbsContent() {
   const { node, entry } = getLaunchPrefix()
-  const args = entry ? ` & ${entry}` : ''
+  const args = entry ? ` & " " & ${entry}` : ''
   return `Set ws = CreateObject("Wscript.Shell")
 Dim nodeCmd
 nodeCmd = ${node}${args} & " start"
@@ -65,7 +65,7 @@ function getOpenVbsPath() {
 
 function getOpenVbsContent() {
   const { node, entry } = getLaunchPrefix()
-  const args = entry ? ` & ${entry}` : ''
+  const args = entry ? ` & " " & ${entry}` : ''
   return `On Error Resume Next
 Set ws = CreateObject("Wscript.Shell")
 If WScript.Arguments.Count = 0 Then
@@ -87,7 +87,7 @@ function getCopyUrlVbsPath() {
 
 function getCopyUrlVbsContent() {
   const { node, entry } = getLaunchPrefix()
-  const args = entry ? ` & ${entry}` : ''
+  const args = entry ? ` & " " & ${entry}` : ''
   return `On Error Resume Next
 Set ws = CreateObject("Wscript.Shell")
 If WScript.Arguments.Count = 0 Then
