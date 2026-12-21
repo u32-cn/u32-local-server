@@ -496,18 +496,14 @@ function handleApi(req, res) {
 }
 
 // 触发 daemon 命令（restart/stop）：用绝对路径构造命令行，不经 PATH 查找。
-// spawn 自身运行时（node 直跑用 process.argv[1] 脚本绝对路径；SEA 用 exe + 命令参数）。
+// spawn 自身运行时：node + 入口脚本绝对路径 + 命令参数。
 // Windows 必须经 `start` 间接层：中间 cmd 立即退出，真实 daemon 进程父链断裂，
 // 否则 daemon taskkill /T 杀服务进程树时会把自己（服务进程的孩子）一并杀掉。
 // detached + unref：本服务进程被 daemon kill 后子命令仍能存活。
 function triggerDaemonCmd(cmd) {
   const { spawn } = require('child_process')
-  const { IS_SEA } = require('./sea-assets')
   try {
-    // SEA 模式：argv = [exe, cmd, ...]；node 直跑：argv = [node, 脚本绝对路径, cmd]
-    const target = IS_SEA
-      ? `"${process.execPath}" ${cmd}`
-      : `"${process.execPath}" "${process.argv[1]}" ${cmd}`
+    const target = `"${process.execPath}" "${process.argv[1]}" ${cmd}`
     let child
     if (process.platform === 'win32') {
       child = spawn('cmd.exe', ['/d', '/s', '/c', `start "" ${target}`], {
@@ -515,8 +511,7 @@ function triggerDaemonCmd(cmd) {
       })
     } else {
       // 非 Windows：daemon 用 SIGTERM kill 单进程，无进程树问题，直接 spawn
-      const args = IS_SEA ? [cmd] : [process.argv[1], cmd]
-      child = spawn(process.execPath, args, { detached: true, stdio: 'ignore' })
+      child = spawn(process.execPath, [process.argv[1], cmd], { detached: true, stdio: 'ignore' })
     }
     child.on('error', (err) => {
       logger.error(`[ERROR] Failed to trigger ${cmd}: ${err.message}\n`)

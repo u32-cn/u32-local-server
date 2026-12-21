@@ -5,10 +5,9 @@
 
 ## 安装
 
-**安装下载务必先读取文档 [/readme/installation.md](/readme/installation.md)，按文档流程执行。**
+**安装务必先读取文档 [/readme/installation.md](/readme/installation.md)，按文档流程执行。**
 
-- Windows（推荐）：普通用户 PowerShell 执行 `irm https://u32-local-server.u32.cn/install.txt | iex`（只装最新版；读 latest.yml → 校验 SHA256 → 静默安装 → 写用户 PATH）
-- macOS / Linux：`npm install -g u32-local-server`
+- 唯一安装方式：`npm install -g u32-local-server`（要求 Node.js ≥ 18；升级 `npm i -g u32-local-server@latest`，先 `u32-ls stop` 再装再 `u32-ls start`）
 
 ## 启动
 
@@ -23,7 +22,7 @@
 
 ## 功能文档索引（GET 每个 .md 获取完整用法）
 
-- [安装](/readme/installation.md) - Windows 一行安装（`irm .../install.txt | iex`）、下载直链、校验、兜底、npm 落点检查、卸载（安装包版走系统卸载；npm 版先 `unregister` 再 `npm uninstall`）
+- [安装](/readme/installation.md) - 唯一方式 `npm install -g u32-local-server`、npm 落点检查、升级（先 stop 再装再 start）、从 Windows 安装包版迁移、卸载（先 `unregister` 再 `npm uninstall`）
 - [启动与上手](/readme/getting-started.md) - 启动验证、AI 会话回收陷阱与计划任务方案、首次 403 解除
 - [首页 /](/readme/home.md) - 控制台：状态带、系统集成注册状态、临时产物；`GET /api/summary`、`GET /api/service-status`、`POST /api/service`
 - [命令行 u32-ls](/readme/cli.md) - 全部子命令与文件位置

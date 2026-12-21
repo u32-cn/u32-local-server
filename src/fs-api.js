@@ -15,7 +15,7 @@ const { spawn } = require('child_process')
 const { resolvePath } = require('./config')
 const { isAllowed, isWritable } = require('./permission')
 const { CORS_HEADERS } = require('./utils')
-const seaAssets = require('./sea-assets')
+const { readPackFile } = require('./utils')
 const logger = require('./logger')
 
 function sendJson(res, code, data) {
@@ -163,14 +163,14 @@ function opStat(data, config) {
 const RUNTIME_DIR = path.join(os.homedir(), '.u32-local-server', 'runtime')
 const REVEAL_PS_NAME = 'u32-local-server-reveal.ps1'
 
-// 把 scripts/reveal-activate.ps1（SEA 下从嵌入资源取）释放到 runtime/，返回脚本路径；失败返回 null。
-// PowerShell 5.1 按 ANSI 读无 BOM 文件，必须写 UTF-8 BOM（与 tray.ps1 同因）
+// 把 scripts/reveal-activate.ps1（从包内读取）释放到 runtime/，返回脚本路径；失败返回 null。
+// PowerShell 5.1 按 ANSI 读无 BOM 文件，必须写 UTF-8 BOM
 let revealScriptMissing = false
 function writeRevealScript() {
   try {
-    const src = seaAssets.readAsset('scripts/reveal-activate.ps1', path.join(__dirname, '..'))
+    const src = readPackFile('scripts/reveal-activate.ps1')
     if (src === null) {
-      // npm 包的 files 白名单未含 scripts/ 时会出现；只提示一次，不影响开窗
+      // 包文件缺失时只提示一次，不影响开窗
       if (!revealScriptMissing) {
         revealScriptMissing = true
         logger.info('[FS-API] reveal activate skipped: scripts/reveal-activate.ps1 not found\n')

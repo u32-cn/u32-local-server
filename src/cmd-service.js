@@ -2,13 +2,8 @@ const fs = require('fs')
 const path = require('path')
 const os = require('os')
 const { execSync } = require('child_process')
-const { IS_SEA } = require('./sea-assets')
 
-// SEA 模式：可执行程序装在只读目录（如 Program Files），运行时脚本改放用户目录；
-// node 模式：保持原有仓库 runtime/ 约定不变
-const PROJECT_DIR = IS_SEA
-  ? path.join(os.homedir(), '.u32-local-server')
-  : path.resolve(__dirname, '..')
+const PROJECT_DIR = path.resolve(__dirname, '..')
 const RUNTIME_DIR = path.join(PROJECT_DIR, 'runtime') // register 运行时生成物统一放 runtime/，不污染仓库根
 const VBS_NAME = 'u32-local-server-hidden.vbs'
 const OPEN_VBS_NAME = 'u32-local-server-open.vbs'
@@ -32,12 +27,8 @@ function getNodePath() {
   return process.execPath
 }
 
-// 命令行启动前缀：node 模式需要 "node" + "src/index.js"；SEA 模式直接执行 exe
+// 命令行启动前缀："node" + "src/index.js"
 function getLaunchPrefix() {
-  if (IS_SEA) {
-    const q = JSON.stringify(process.execPath)
-    return { node: q, entry: '' }
-  }
   return { node: JSON.stringify(getNodePath()), entry: JSON.stringify(getEntryPath()) }
 }
 

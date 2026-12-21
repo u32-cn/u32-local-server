@@ -1,6 +1,6 @@
-# 发版自动化：push 形如 v*.*.* 的 tag → 构建 Windows 免 Node 安装包 → 创建 GitHub Release 并上传
-# 产物固定可下载地址：https://github.com/<owner>/<repo>/releases/latest/download/u32-local-server-setup-<版本>.exe
-# SEA 不支持交叉编译，runner 用的就是 windows-latest（Windows 本平台构建）
+# 发版自动化：push 形如 v*.*.* 的 tag → 校验 tag 与 package.json 版本一致
+# → npm publish（项目唯一分发渠道）→ 回读官方源确认该版本可装
+# → 创建 GitHub Release（仅 CHANGELOG 说明，无附件）。本项目不再产出安装包，本地无需构建。
 name: release
 
 on:
@@ -9,194 +9,69 @@ on:
       - 'v*.*.*'
 
 permissions:
-  contents: write   # 创建 Release 与上传资产需要写权限
+  contents: write   # 创建 Release
+  id-token: write   # npm --provenance 签名必需
 
 jobs:
-  build-and-release:
-    runs-on: windows-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-          cache: 'npm'
-
-      # tag 必须与 package.json version 一致（v1.7.1 ↔ 1.7.1），不一致直接失败
-      - name: Verify tag matches package version
-        shell: pwsh
-        run: |
-          $tag = "${{ github.ref_name }}"
-          $pkgVersion = (Get-Content package.json -Raw | ConvertFrom-Json).version
-          if ($tag -ne "v$pkgVersion") {
-            Write-Error "tag '$tag' 与 package.json version '$pkgVersion' 不一致"
-            exit 1
-          }
-          Write-Host "版本校验通过：$tag == v$pkgVersion"
-
-      # lock 文件的 resolved 指向阿里云私有 registry（带 token，runner 无凭证），显式改用 npmjs 公共源
-      - name: Install dependencies
-        run: npm ci --registry=https://registry.npmjs.org
-
-      - name: Build icons
-        run: node scripts/build-icon.js
-
-      - name: Build SEA executable
-        run: node scripts/build-sea.js
-
-      # 本地构建用 .vtxf/tools/inno6（gitignore，不在 runner 上）；choco 装 Inno Setup 6，ISCC 在 PATH
-      - name: Install Inno Setup
-        run: choco install innosetup --noprogress -y
-
-      - name: Build installer
-        shell: pwsh
-        run: |
-          # AppVersion 从 package.json 动态注入，避免硬编码与 tag 不一致
-          # 坑：CI runner 上 checkout 出的 .iss 是 CRLF，正则里用 `$` 锚行尾会匹配不到（$ 落在 \r 之前），
-          # 替换静默失败 → 打出旧版本号。故用 [^\r\n]* 吃掉整行，并在替换后断言校验。
-          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
-          $iss = Get-Content scripts/installer.iss -Raw
-          $iss = $iss -replace '(?m)^#define AppVersion[^\r\n]*', "#define AppVersion `"$version`""
-          $expect = "#define AppVersion `"$version`""
-          if (-not $iss.Contains($expect)) { Write-Error "AppVersion 注入失败（期望 $expect）"; exit 1 }
-          Set-Content scripts/installer.iss -Value $iss -NoNewline
-          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
-          if (-not (Test-Path $iscc)) { $iscc = "ISCC.exe" }
-          & $iscc scripts/installer.iss
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Get-ChildItem dist
-
-      # 校验产物文件名与 tag 对齐（AppVersion 已由 package.json 注入，不应再漂移）
-      - name: Verify installer exists
-        shell: pwsh
-        run: |
-          $tag = "${{ github.ref_name }}"
-          $exe = "dist/u32-local-server-setup-$($tag.TrimStart('v')).exe"
-          if (-not (Test-Path $exe)) {
-            Write-Error "未找到安装包 $exe"
-            exit 1
-          }
-          Write-Host "安装包就绪：$exe"
-
-      # Release notes 取 CHANGELOG 中该版本段（## [X.Y.Z] 到下一个 ## 之间）
-      - name: Extract release notes
-        id: notes
-        shell: pwsh
-        run: |
-          $tag = "${{ github.ref_name }}"
-          $version = $tag.TrimStart('v')
-          $lines = Get-Content CHANGELOG.md
-          $start = -1; $end = -1
-          for ($i = 0; $i -lt $lines.Count; $i++) {
-            if ($start -lt 0 -and $lines[$i] -match "^## \[$version\]") { $start = $i; continue }
-            if ($start -ge 0 -and $i -gt $start -and $lines[$i] -match '^## \[') { $end = $i; break }
-          }
-          if ($start -lt 0) { Write-Error "CHANGELOG 中找不到 [$version] 段"; exit 1 }
-          if ($end -lt 0) { $end = $lines.Count }
-          $notes = ($lines[($start + 1)..($end - 1)] -join "`n").Trim()
-          $notes | Out-File -FilePath release-notes.md -Encoding utf8
-          Write-Host "----- release notes -----"
-          Write-Host $notes
-
-      - name: Create GitHub Release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        shell: pwsh
-        run: |
-          $tag = "${{ github.ref_name }}"
-          $exe = "dist/u32-local-server-setup-$($tag.TrimStart('v')).exe"
-          # 幂等：Release 已存在（如重跑/重打 tag）则不重建，只补传资产并标 latest
-          if (gh release view $tag --repo "${{ github.repository }}" 2>$null) {
-            Write-Host "Release $tag 已存在，补传资产并标 latest"
-            gh release upload $tag $exe --repo "${{ github.repository }}" --clobber
-            gh release edit $tag --repo "${{ github.repository }}" --draft=false
-            gh release edit $tag --repo "${{ github.repository }}" --latest
-          } else {
-            gh release create $tag $exe `
-              --repo "${{ github.repository }}" `
-              --title $tag `
-              --notes-file release-notes.md `
-              --latest
-          }
-
-      # 官网下载走 EdgeOne 直链回源 Releases（/download/win/* 路径规则），exe 不进仓库；
-      # 这里只提交 latest.yml 版本元数据（Pages 伺服，官网按钮读它显示版本号与直链文件名）。
-      # push 到 main 触发 Pages 重新发布。
-      - name: Publish latest.yml to Pages
-        shell: pwsh
-        run: |
-          $tag = "${{ github.ref_name }}"
-          $version = $tag.TrimStart('v')
-          $exe = "dist/u32-local-server-setup-$version.exe"
-          $size = (Get-Item $exe).Length
-          # sha256 供完整性校验（latest.yml 格式对齐 git-notes）
-          $sha = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower()
-          $yml = "version: $version`npath: download/win/u32-local-server-setup-$version.exe`nfiles:`n  - url: u32-local-server-setup-$version.exe`n    size: $size`n    sha256: $sha`n"
-          New-Item -ItemType Directory -Force -Path docs/data/win | Out-Null
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          # tag 快照可能落后于 main，且 latest.yml 常被上一轮发版 CI 改过；rebase 必冲突。
-          # 坑（2026-12-03）：原写法 `if (-not (git rebase origin/main))` 在 PowerShell 里判的是
-          # 命令输出真假而非退出码；rebase 失败仍打印 "Rebasing (1/1)"，条件为 false，
-          # 冲突处理分支被整段跳过，随后 push 变成 "Everything up-to-date"，全绿假象。
-          # 改为不 rebase：fetch 后丢弃构建期脏改动，切到 origin/main 顶端，再写入本次 yml。
-          # 必须先 discard 再 checkout：Build installer 步骤改过 installer.iss，
-          # 且 tag 基线的 latest.yml 与 main 不同，脏树会让 checkout 直接失败（实测）。
-          git fetch origin main
-          git checkout -- .
-          if ($LASTEXITCODE -ne 0) { throw 'discard dirty tree 失败' }
-          git checkout -B release-latest origin/main
-          if ($LASTEXITCODE -ne 0) { throw 'checkout origin/main 失败，latest.yml 未发布' }
-          $yml | Out-File -FilePath docs/data/win/latest.yml -Encoding utf8NoBOM
-          git add docs/data/win/latest.yml
-          git commit -m "chore(release): update latest.yml for $version" --no-verify
-          if ($LASTEXITCODE -ne 0) { throw 'commit latest.yml 失败' }
-          git push origin HEAD:refs/heads/main
-          if ($LASTEXITCODE -ne 0) { throw 'push latest.yml 失败' }
-          # 回读远端校验：push 成功但版本号不对（如空推）必须 fail
-          git fetch origin main
-          $remoteYml = (git show origin/main:docs/data/win/latest.yml) -join "`n"
-          if ($remoteYml -notmatch "(?m)^version:\s*$version\s*$") { throw "远端 latest.yml 版本不是 $version，自动升级会失效" }
-
-      - name: Wait for Pages deployment
-        env:
-          GH_TOKEN: ${{ github.token }}   # 轮询 pages builds API 必需，缺失时状态恒为空
-        shell: pwsh
-        run: |
-          # 等 Pages 部署完成（最长 5 分钟），保证下载直链即刻可用
-          $ok = $false
-          for ($i = 0; $i -lt 30; $i++) {
-            Start-Sleep -Seconds 10
-            $page = gh api repos/${{ github.repository }}/pages/builds/latest --jq '.status' 2>$null
-            Write-Host "pages build status: $page"
-            if ($page -eq 'built') { $ok = $true; break }
-          }
-          if (-not $ok) { Write-Warning 'Pages 部署状态未确认（非致命，直链稍后自动可用）' }
-
-  # npm 发布：tag 校验已在上一个 job 完成，这里复用 checkout 直接 publish
-  # 依赖仓库 secret NPM_TOKEN（Automation 类型 token，npmjs → Access Tokens 生成）
-  publish-npm:
+  release:
     runs-on: ubuntu-latest
-    needs: build-and-release   # 安装包发布成功后再发 npm，任一失败不单独出包
-    permissions:
-      contents: read
-      id-token: write          # npm --provenance 签名必需
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
+      # registry-url 须与 package.json 的 publishConfig.registry 一致（改一处要同步另一处）
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
           node-version: '22'
           registry-url: 'https://registry.npmjs.org'
 
-      - name: Install dependencies
-        run: npm ci --registry=https://registry.npmjs.org
+      # 项目零依赖（含 devDependency），不需要 npm ci
+
+      - name: Verify tag matches package version
+        shell: bash
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          pkg="$(node -p "require('./package.json').version")"
+          if [ "$tag" != "v$pkg" ]; then
+            echo "::error::tag '$tag' 与 package.json version '$pkg' 不一致"
+            exit 1
+          fi
+          echo "版本校验通过：$tag == v$pkg"
 
       - name: Publish to npm
         run: npm publish --provenance
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+
+      # 回读校验：只查版本级 endpoint——dist-tags 与 npm view 受缓存/镜像同步延迟影响，不能作判据
+      - name: Verify published version on registry
+        shell: bash
+        run: |
+          pkg="$(node -p "require('./package.json').version")"
+          reg="$(node -p "require('./package.json').publishConfig.registry")"
+          code="$(curl -s -o /dev/null -w '%{http_code}' "$reg/u32-local-server/$pkg")"
+          if [ "$code" != "200" ]; then
+            echo "::error::官方源回读 $reg/u32-local-server/$pkg 返回 $code"
+            exit 1
+          fi
+          echo "官方源已可安装：$reg/u32-local-server/$pkg"
+
+      - name: Extract release notes
+        shell: bash
+        run: |
+          pkg="$(node -p "require('./package.json').version")"
+          awk -v h="## [$pkg]" '/^## \[/ { on = (index($0, h) == 1); next } on' CHANGELOG.md > release-notes.md
+          test -s release-notes.md || { echo "::error::CHANGELOG 中找不到 [$pkg] 段"; exit 1; }
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --notes-file release-notes.md --draft=false --latest
+          else
+            gh release create "$tag" --repo "$GITHUB_REPOSITORY" --title "$tag" --notes-file release-notes.md --latest
+          fi

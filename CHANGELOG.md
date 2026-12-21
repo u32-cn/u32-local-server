@@ -4,6 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+- 💥 **Breaking**：移除 Windows 免 Node 安装包整条链，npm 成为唯一安装与升级方式。删除 SEA 打包（`scripts/build-sea.js` / `src/sea-assets.js` / 运行时全部 SEA 分支）、Inno Setup 安装器（`scripts/installer.iss`）、图标生成（`scripts/build-icon.js` / `resources/`）、一行安装脚本（`docs/install.txt`）、版本元数据（`docs/data/win/latest.yml`）；官网首页删下载按钮，导航版本徽标改读 npm 官方源；CI（`release.yml`）精简为单 job：tag 校验 → `npm publish --provenance` → 回读官方源 → 仅说明版 GitHub Release（无附件）；删除 devDependency `postject`，项目从此零依赖（含构建期）。上一批保留的 `sea-assets.assetExists` 与未接线的 `update.pruneCache` 已随文件删除
 - 💥 **Breaking**：移除 Windows 系统托盘与安装包自动升级。删除 `u32-ls launch` / `tray` / `tray-stop` / `update` 四个命令、`GET/POST /api/update`、`src/update.js` / `src/cmd-update.js` / `src/cmd-tray.js` / `src/cmd-launch.js` / `scripts/tray.ps1`、`resources/` 托盘图标与首页「软件更新」运维卡；启动后每 6h 的自动升级调度一并移除。npm 版升级方式：`u32-ls stop` → `npm i -g u32-local-server@latest` → `u32-ls start`。「一键启动」用 `u32-ls open`（服务未运行则先启动）
 
 - ♻️ 代码精简重构第四批（死导出清理，功能零变化）：删除 9 个仓库内零引用的 `module.exports` 字段（`config.CONFIG_DIR`、`fs-api.ACTIONS`、`sysinfo.PROC_STARTED_AT`、`cmd-service.getVbsPath`、`picker/api.typeLabelOf`+`API_PREFIX`、`picker/page.parseOptions`+`MODES`、`picker/assets.ASSETS`、`artifacts.limits`），函数/变量定义全部保留；`dir-listing` 文件格式契约、`sea-assets.assetExists`、`service-status.invalidate` 按方案保留；`update.pruneCache` 未接线不删，已记待办

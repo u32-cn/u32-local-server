@@ -4,8 +4,7 @@
 // 只服务固定白名单文件（不存在路径拼接，天然免疫目录穿越）；不缓存，改 CSS/JS 后刷新即生效
 
 const path = require('path')
-const { CORS_HEADERS } = require('../utils')
-const seaAssets = require('../sea-assets')
+const { CORS_HEADERS, readPackFile } = require('../utils')
 
 const PICKER_PREFIX = '/picker/'
 
@@ -31,7 +30,7 @@ function serve(req, res, url) {
     res.writeHead(404, Object.assign({ 'Content-Type': 'text/plain; charset=utf-8' }, CORS_HEADERS))
     return res.end('Not Found')
   }
-  const content = seaAssets.readAsset(path.join('src', 'picker', rel), path.join(__dirname, '..', '..'))
+  const content = readPackFile(path.join('src', 'picker', rel))
   if (content === null) {
     res.writeHead(500, Object.assign({ 'Content-Type': 'text/plain; charset=utf-8' }, CORS_HEADERS))
     return res.end('Asset read failed')

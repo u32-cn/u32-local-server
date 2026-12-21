@@ -54,7 +54,6 @@ u32-local-server 把这层授权移到服务端，一次配置、长期可用：
 - 🎨 **可视化配置** - Web 界面管理端口、MIME 类型；允许列表可直接删除、拒绝列表只读（新增走 `u32-ls access`）
 - 🚀 **开机自启** - 注册为系统服务（Windows 注册表 Run 键 / Linux systemd）
 - 📋 **右键菜单** - Windows 集成文件/文件夹右键菜单
-- 🖥️ **免 Node 安装包（仅 Windows）** - 单文件 exe 自带 Node 运行时，约 24MB 安装包，PowerShell 一行命令 `irm https://u32-local-server.u32.cn/install.txt | iex` 安装（也可下载 setup 双击），写用户 PATH、无需装 Node；macOS/Linux 无安装包，用 npm 版
 - 📺 **目录浏览** - 美观的目录列表页面
 - 🔁 **反向代理友好** - 页面全部使用相对链接，可直接挂到 Nginx 子路径
 
@@ -62,7 +61,7 @@ u32-local-server 把这层授权移到服务端，一次配置、长期可用：
 
 ### 安装
 
-**按系统选方案**：Windows 优先用下方的免 Node 安装包（双击即装、无需 Node）；macOS / Linux 没有安装包，用 npm 安装。
+唯一安装方式是 npm：
 
 ```bash
 npm install -g u32-local-server
@@ -72,21 +71,15 @@ npm install -g u32-local-server
 
 > **注意确认 npm 属于你自己的环境**：`npm i -g` 必须落到你自己的 npm 全局目录。若在 AI 工具（WorkBuddy / Cursor 等）的托管终端里执行，`npm` 可能指向该工具自带的 node 运行时（prefix 形如 `C:\Users\<你>\.workbuddy\binaries\node\versions\<版本>-<构建>`），装在那里只有该工具会话能用，你自己的终端、资源管理器、计划任务都会 `u32-ls: command not found`。装前先跑 `npm config get prefix` 确认；落点不对就用系统 node 的 npm 显式安装：`"C:\Program Files\nodejs\npm.cmd" i -g u32-local-server`。
 
-**Windows 免 Node 方案（一行安装）**：在 PowerShell 执行：
+### 升级
 
-```powershell
-irm https://u32-local-server.u32.cn/install.txt | iex
+```bash
+u32-ls stop
+npm install -g u32-local-server@latest
+u32-ls start
 ```
 
-脚本会读取 `latest.yml` 取最新版 → 下载 `u32-local-server-setup-<版本>.exe` → 校验 SHA256 → 静默安装 → 校验版本并等待服务启动 → 刷新用户 PATH（安装目录置前）。只装最新版，不做版本钉选；脚本下载进内存执行，不落盘。也可从 [GitHub Releases](https://github.com/u32-cn/u32-local-server/releases/latest) 手动下载 setup 双击安装。exe 用 Node SEA 把源码与运行时打成单文件，自带 Node，目标机器无需装 Node。
-
-- 装到 `%LOCALAPPDATA%\Programs\u32-local-server`（用户目录，`lowest` 权限，不弹 UAC）；安装器把安装目录**前置写入用户 PATH**（保留 `REG_EXPAND_SZ` 类型），卸载时自动移除 → 新开终端可直接使用 `u32-ls`
-- 开始菜单**唯一** `u32-local-server` 快捷方式，点击执行 `u32-ls open`：打开首页（服务未运行则先启动）
-- 安装时自动 `register`（HKCU 开机自启 + 右键菜单）；
-- 若同时装过 npm 全局版，脚本只警告不自动卸载；安装目录在 PATH 中置前，新终端 `u32-ls` 命中 exe 版，旧版可自行 `npm uninstall -g u32-local-server`
-- 安装包约 24MB（exe 本体 ~85MB，Inno Setup LZMA2 压缩）；服务端功能与 npm 版完全一致
-- exe 未签名，首次运行 SmartScreen 可能提示，选「更多信息 → 仍要运行」
-- 详见 [docs/readme/installation.md](docs/readme/installation.md)
+先停是为了避免运行中的旧进程在重启前又懒加载到磁盘上的新代码。从 Windows 安装包版迁移的步骤见 [docs/readme/installation.md](docs/readme/installation.md)。
 
 ### 启动服务器
 
@@ -454,12 +447,11 @@ location / {
 
 ## 技术架构
 
-- **纯 Node.js** - 运行期零依赖，无第三方包，只用内置模块（构建期唯一 devDependency 是 `postject`，仅用于 SEA 注入，不进运行包）
+- **纯 Node.js** - 运行期与构建期都零依赖，无第三方包，只用内置模块
 - **HTTP 服务器** - 原生 `http` 模块
 - **路径处理** - 统一 POSIX 路径，自动识别 Windows 盘符和 `~/`
 - **MIME 类型** - 内置 60+ 文件类型（文本/图片/视频/音频/文档/压缩包/3D 模型/字体）
 - **跨平台** - Windows（taskkill/VBS/注册表）与 Linux（信号/systemd）双支持
-- **免 Node 打包** - Node SEA（单可执行应用）+ Inno Setup LZMA2 安装包，仅 Windows；托盘用系统自带 PowerShell + .NET NotifyIcon + wscript，无第三方运行时
 
 ## 开发
 
@@ -514,14 +506,9 @@ src/picker.js         # 选择器入口（仅委托）→ src/picker/ 目录：
                       #   style.css Win10 配色 / icons.svg 图标雪碧图 / client/*.js 前端逻辑
 src/daemon.js         # start/stop/restart/status/logs 守护进程管理
                       #   Windows: taskkill + VBS；Linux: spawn + PID 文件
-src/sea-assets.js     # 资源读取抽象：SEA 模式走 sea.getAsset，node 直跑走磁盘
-src/file-logger.js    # 文件日志 + 2MB 轮转（保留 10 个历史文件）
-src/logger.js         # 双输出日志（控制台 + 文件）
+src/file-logger.js    # 文件日志 + 2MB 轮转（保留 10 个历史文件）src/logger.js         # 双输出日志（控制台 + 文件）
 src/tail-util.js      # tail -f 实现
 src/cmd-service.js    # register/unregister：注册表 Run 键自启 + 右键菜单 + 动态生成 VBS
-scripts/build-sea.js  # SEA 打包：bundle 源码 + 嵌入静态资源 → dist/u32-ls.exe
-scripts/build-icon.js # 零依赖从点阵生成 ls.ico（红/激活）与 ls-gray.ico（灰/未运行）
-scripts/installer.iss # Inno Setup：产出 u32-local-server-setup-<版本>.exe
 scripts/reveal-activate.ps1 # Windows 专用：reveal 打开目录后把资源管理器窗口置前（绕过前台锁）
 ```
 
@@ -541,8 +528,7 @@ scripts/reveal-activate.ps1 # Windows 专用：reveal 打开目录后把资源�
 2. `CHANGELOG.md` 顶部新增 `[X.Y.Z] - 日期` 段，按 Added / Changed / Fixed / Docs 分类
 3. 提交 `chore(release): vX.Y.Z——<改动摘要>`
 4. 打 tag `vX.Y.Z` 并推送
-5. **npm publish（自动）**：同一 tag 触发 `publish-npm` job（`release.yml` 第二个 job），安装包发布成功后自动 `npm publish --provenance` 到 npmjs.org；依赖仓库 secret `NPM_TOKEN`（npmjs Access Tokens 生成 Automation 类型 token 后配到 GitHub 仓库 Secrets，一次性配置）。`files` 白名单含 `src/`、`public/`、`docs/readme/`、`docs/llms.txt`、`docs/index.html`、`docs/reader.html`、`docs/assets/`、`package.json`、`README.md`、`CHANGELOG.md`；`test/`、`LICENSE` 不进 npm 包
-6. **Windows 免 Node 包 + npm 发布（自动）**：推送 tag 即自动构建并发布——`.github/workflows/release.yml` 在 `windows-latest` runner 上跑 icon/SEA/Inno 全链路（tag 与 `package.json` version 不一致会 fail；Release notes 取 CHANGELOG 对应版本段），产物挂 `https://github.com/u32-cn/u32-local-server/releases/latest`；随后 `publish-npm` job 自动发布 npm 包。**务必 `git push github vX.Y.Z` 把 tag 推到 GitHub（origin 是 codeup 镜像，不触发 Actions），本地无需打包也无需手动 publish**；手动打包/发布流程保留备用：`node scripts/build-icon.js` → `node scripts/build-sea.js`（产出 `dist/u32-ls.exe`）→ `ISCC.exe scripts/installer.iss` / `npm publish`。SEA 不支持交叉编译；**仅提供 Windows 免 Node 包；Linux/macOS 不出安装包，用 npm 安装（Node.js ≥ 18）**
+5. **发布（自动）**：推送 tag 即触发 `.github/workflows/release.yml`（单 job）：校验 tag 与 `package.json` version 一致 → `npm publish --provenance`（依赖仓库 secret `NPM_TOKEN`）→ 回读官方源确认可装 → 创建 GitHub Release（仅 CHANGELOG 对应版本段说明，无附件）。`files` 白名单含 `src/`、`public/`、`docs/readme/`、`docs/llms.txt`、`docs/index.html`、`docs/reader.html`、`docs/assets/`、`package.json`、`README.md`、`CHANGELOG.md`；`test/`、`LICENSE` 不进 npm 包。**务必 `git push github vX.Y.Z` 把 tag 推到 GitHub（origin 是 codeup 镜像，不触发 Actions），本地无需打包也无需手动 publish**
 
 ### 相关文档
 

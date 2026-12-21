@@ -1,4 +1,16 @@
 const path = require('path')
+const fs = require('fs')
+
+// 读包根目录下的文件（rel 为 POSIX 相对路径，如 'docs/llms.txt'）。
+// 返回 Buffer；文件不存在或读失败返回 null（调用方自行决定 404/兜底）。
+// npm 包是唯一分发形态，静态资源始终在包目录里，直接读磁盘即可
+function readPackFile(rel) {
+  try {
+    return fs.readFileSync(path.join(__dirname, '..', rel))
+  } catch (err) {
+    return null
+  }
+}
 
 function escapeHtml(s) {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;')
@@ -27,4 +39,4 @@ function redirect(res, location) {
   res.end()
 }
 
-module.exports = { escapeHtml, relLink, redirect, CORS_HEADERS }
+module.exports = { escapeHtml, relLink, redirect, CORS_HEADERS, readPackFile }

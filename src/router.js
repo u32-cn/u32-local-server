@@ -1,8 +1,7 @@
 const logger = require('./logger')
 const { getLiveConfig } = require('./config')
 const path = require('path')
-const { redirect, CORS_HEADERS } = require('./utils')
-const seaAssets = require('./sea-assets')
+const { redirect, CORS_HEADERS, readPackFile } = require('./utils')
 const fsApi = require('./fs-api')
 const bridge = require('./bridge')
 const origins = require('./origins')
@@ -140,7 +139,7 @@ function setupRoutes(server, fileServe, proxy, configServe, homeServe, proxyPage
     }
     if (url.pathname === '/llms.txt') {
       logger.debug(`[INFO] Routing to llms.txt\n`)
-      let content = seaAssets.readAsset('docs/llms.txt', path.join(__dirname, '..'))
+      let content = readPackFile('docs/llms.txt')
       if (content !== null) {
         content = content.toString('utf8').replace(/\{\{PORT\}\}/g, String(config.port))
         res.writeHead(200, { 
@@ -272,7 +271,7 @@ function setupRoutes(server, fileServe, proxy, configServe, homeServe, proxyPage
       // 文档站页面（白名单固定两个 HTML，杜绝路径穿越）；
       // docs/ 同时是 GitHub Pages 站点源，本地伺服同一批文件，离线可用
       const rel = path.join('docs', path.basename(url.pathname))
-      const content = seaAssets.readAsset(rel, path.join(__dirname, '..'))
+      const content = readPackFile(rel)
       if (content === null) {
         return sendPlain(res, 404, '404 Not Found')
       }
@@ -282,7 +281,7 @@ function setupRoutes(server, fileServe, proxy, configServe, homeServe, proxyPage
     if (url.pathname.startsWith('/docs/assets/')) {
       // 文档站静态资源（css/js/字体/marked vendor）
       const rel = path.join('docs', 'assets', url.pathname.slice('/docs/assets/'.length))
-      const content = seaAssets.readAsset(rel, path.join(__dirname, '..'))
+      const content = readPackFile(rel)
       if (content === null) {
         return sendPlain(res, 404, '404 Not Found')
       }
@@ -306,7 +305,7 @@ function setupRoutes(server, fileServe, proxy, configServe, homeServe, proxyPage
       if (!basename.endsWith('.md')) {
         return sendPlain(res, 404, '404 Not Found')
       }
-      const content = seaAssets.readAsset(path.join('docs', 'readme', basename), path.join(__dirname, '..'))
+      const content = readPackFile(path.join('docs', 'readme', basename))
       if (content === null) {
         return sendPlain(res, 404, '404 Not Found')
       }
@@ -320,7 +319,7 @@ function setupRoutes(server, fileServe, proxy, configServe, homeServe, proxyPage
       if (!basename.endsWith('.md')) {
         return sendPlain(res, 404, '404 Not Found')
       }
-      const content = seaAssets.readAsset(path.join('docs', 'readme', basename), path.join(__dirname, '..'))
+      const content = readPackFile(path.join('docs', 'readme', basename))
       if (content === null) {
         return sendPlain(res, 404, '404 Not Found')
       }
@@ -330,7 +329,7 @@ function setupRoutes(server, fileServe, proxy, configServe, homeServe, proxyPage
     if (url.pathname.startsWith('/docs/') && url.pathname.endsWith('.md')) {
       // 兼容旧直链：/docs/<name>.md 映射到包内 docs/readme
       const basename = path.basename(url.pathname)
-      const content = seaAssets.readAsset(path.join('docs', 'readme', basename), path.join(__dirname, '..'))
+      const content = readPackFile(path.join('docs', 'readme', basename))
       if (content === null) {
         return sendPlain(res, 404, '404 Not Found')
       }
@@ -339,7 +338,7 @@ function setupRoutes(server, fileServe, proxy, configServe, homeServe, proxyPage
     }
     if (url.pathname.startsWith('/public/')) {
       const rel = url.pathname.slice('/public/'.length)
-      const content = seaAssets.readAsset(path.join('public', rel), path.join(__dirname, '..'))
+      const content = readPackFile(path.join('public', rel))
       if (content === null) {
         res.writeHead(404, {
           'access-control-allow-origin': '*',
@@ -377,13 +376,10 @@ function setupRoutes(server, fileServe, proxy, configServe, homeServe, proxyPage
 // 原实现 execSync('start cmd /c u32-ls register') 会静默失败却照样回 ok:true（假成功）
 function spawnServiceCommand(action) {
   const { spawn } = require('child_process')
-  // SEA 模式：process.execPath 就是 u32-ls 本体，直接传 action
-  // node 模式：当前 node 运行时 + 包内入口脚本 + action
-  const args = seaAssets.IS_SEA
-    ? [action]
-    : [path.join(__dirname, 'index.js'), action]
+  // 当前 node 运行时 + 包内入口脚本 + action
+  const args = [path.join(__dirname, 'index.js'), action]
   const child = spawn(process.execPath, args, {
-    cwd: seaAssets.IS_SEA ? path.dirname(process.execPath) : path.join(__dirname, '..'),
+    cwd: path.join(__dirname, '..'),
     detached: true,
     stdio: 'ignore',
     windowsHide: true,
