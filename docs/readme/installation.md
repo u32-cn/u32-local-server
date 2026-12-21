@@ -86,6 +86,8 @@ npm uninstall -g u32-local-server
 
 Linux 同样 `u32-ls stop` → `u32-ls unregister` → `npm uninstall -g u32-local-server`（`unregister` 删 systemd 用户级单元与右键菜单入口，**不要加 sudo**）。若在 ≤ 2.0.3 时期用 sudo 注册过 system 级单元，另需执行一次 `sudo systemctl disable --now u32-local-server && sudo rm /etc/systemd/system/u32-local-server.service`。
 
+macOS 同样 `u32-ls stop` → `u32-ls unregister` → `npm uninstall -g u32-local-server`（删 LaunchAgent 与两个 `.workflow` 快速操作包，不要加 sudo）。
+
 若曾误装到 AI 工具私有运行时（见上文「安装落点检查」），在那工具会话里执行 `npm uninstall -g u32-local-server`。
 
 ### 卸载验证
@@ -101,6 +103,14 @@ Linux：
 ```bash
 systemctl --user status u32-local-server   # 应报 Unit u32-local-server.service could not be found
 ss -ltn | grep 19527                       # 应为空
+command -v u32-ls                          # 应无输出
+```
+
+macOS：
+
+```bash
+launchctl list cn.u32.local-server         # 应报非零退出（未加载）
+ls ~/Library/LaunchAgents/cn.u32.local-server.plist ~/Library/Services/*.workflow 2>&1  # 应全部 No such file
 command -v u32-ls                          # 应无输出
 ```
 

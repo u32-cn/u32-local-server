@@ -26,6 +26,13 @@ All notable changes to this project will be documented in this file.
   - 端口被别的进程占着时 `u32-ls start` 如实以非零码失败，不再误报成功
   - ✅ 新增 `test/daemon-start.test.js`（打桩 spawn：非 Linux / 未注册时仍走原 spawn 路径；成功、启动后报错、spawn 报错三种结果）
   - 验证（WSL，Ubuntu 26.04 / systemd 259，改了默认端口的仓库副本，三套端到端脚本共 151 项断言全部通过）：`register` / `unregister` / 状态探测 / 入口文件权限与传参 / 崩溃拉起 / `wsl --terminate` 重启后自启 / 首页注册·重启·停止·取消注册 / CLI restart·stop·start·open / 连续 8 次快速重启 / 未注册时的直接启动 / 网页与 CLI 注册接管手动实例 / 端口被占时 systemd 试满 5 次后放弃、端口释放后 `start` 恢复
+- ✨ **macOS 开机自启与右键菜单（未经真机验证）**：`register` 在 macOS 上不再报"暂不支持"，改为注册 LaunchAgent（`~/Library/LaunchAgents/cn.u32.local-server.plist`，登录启动、异常退出由 launchd 自动拉起、`stop` 正常退出不拉起）+ 两个 Finder「快速操作」（`~/Library/Services/*.workflow`，选中文件/文件夹 → 右键 → 快速操作/服务 子菜单；macOS 不允许第三方顶级右键菜单，二级子菜单是唯一零依赖落点）
+  - `cmd-service.js` 平台分发加 macOS 分支；`cmd-service-darwin.js` 为平台实现；启动器与 Linux 共用同一份 `u32-ls-launcher.sh` 生成逻辑
+  - plist / workflow **不手写 XML**：Node 写 JSON → 系统自带 `plutil -convert xml1` 转换并 `-lint` 校验；`.workflow` 的结构与 `inputMethod=1`（输入作为参数）语义以 macOS 26.6 实测过的开源实现为蓝本
+  - 已注册后 `u32-ls start` / `restart` / `open` 的自动拉起与首页「重启」经 `launchctl kickstart` 执行，实例保持受 launchd 托管（与 Linux 的 systemd 托管同一套逻辑）；`unregister` 只删自家文件、不停止运行中的服务
+  - `GET /api/service-status` 在 macOS 返回真实探测（plist 与 `.workflow` 是否存在），不再恒为未注册；`cmd-service.js` 的"macOS 暂不支持"报错分支移除
+  - ✅ 新增 `test/cmd-service-darwin.test.js`（LaunchAgent 键、workflow 四键、`inputMethod=1`、UUID；非 macOS 平台另用真实 `/bin/sh` 实跑 workflow 脚本核对 argv）
+  - ⚠️ **整个 macOS 分支未经真机验证**（开发机无 Mac）：launchd / plutil / Finder 全链路待确认；模板以官方手册 + 实测开源实现为蓝本。逐项验证步骤见仓库 `.vtxf-ai-work/plans/20261221-182557-右键菜单跨平台扩展/macOS-验证清单.md`（含 7 个风险点与手工 Automator 兜底方案）。`register` 成功输出里也会提示未验证
 
 ## [2.0.3] - 2026-12-21
 

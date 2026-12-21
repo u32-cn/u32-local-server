@@ -5,22 +5,23 @@
 //   - 只做查询，绝不写入注册表或文件系统
 //   - 查询走 execFileSync 参数数组，不拼 shell 字符串，无注入面
 // 探测与注册写在同一个平台模块里（注册表键位、文件路径只定义一处）：
-//   Windows → cmd-service-win32.js，Linux → cmd-service-linux.js；macOS 暂不支持注册。
+//   Windows → cmd-service-win32.js，Linux → cmd-service-linux.js，macOS → cmd-service-darwin.js。
 
 // 探测要 fork reg.exe（约 20~40ms），短缓存避免前端轮询每次都拉起进程
 const CACHE_TTL_MS = 1500
 let cache = null
 let cacheAt = 0
 
-// macOS 暂不支持 register（cmd-service.js 直接报不支持），两项恒为未注册；探测不会失败
-function detectDarwin() {
-  return { platform: 'darwin', autostart: false, contextMenu: false, degraded: false }
+// 兜底：Node 实际只会跑在这三个平台，理论上到不了这里
+function detectUnknownPlatform() {
+  return { platform: process.platform, autostart: false, contextMenu: false, degraded: false }
 }
 
 function detector() {
   if (process.platform === 'win32') return require('./cmd-service-win32').detect
   if (process.platform === 'linux') return require('./cmd-service-linux').detect
-  return detectDarwin
+  if (process.platform === 'darwin') return require('./cmd-service-darwin').detect
+  return detectUnknownPlatform
 }
 
 function detect() {

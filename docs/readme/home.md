@@ -75,12 +75,6 @@ Linux 下 `register` 注册的是 systemd **用户级**单元（免 sudo）。�
 { "ok": false, "error": "no-user-session", "hint": "当前进程连不上 systemd 用户会话（systemctl --user 不可用），请在桌面的终端里执行 u32-ls register" }
 ```
 
-macOS 暂不支持注册，返回：
-
-```json
-{ "ok": false, "error": "unsupported-platform", "hint": "macOS 暂不支持注册开机自启与右键菜单" }
-```
-
 页面把返回的 `hint` 原样展示给用户，而不是空等轮询。
 
 ## 注册状态怎么探测
@@ -89,7 +83,7 @@ macOS 暂不支持注册，返回：
 | --- | --- | --- |
 | Windows | `reg query HKCU\Software\Microsoft\Windows\CurrentVersion\Run` 中是否存在 `U32LocalServer` 值 | `reg query HKCU\Software\Classes\*\shell\U32Open` 是否成功 |
 | Linux | 用户级单元 `~/.config/systemd/user/u32-local-server.service` 或旧版 system 级单元 `/etc/systemd/system/u32-local-server.service` 是否存在 | KDE 服务菜单 / Nautilus 脚本 / 「打开方式」任一入口文件存在 |
-| macOS | 不支持，恒为 false | 不支持，恒为 false |
+| macOS | `~/Library/LaunchAgents/cn.u32.local-server.plist` 是否存在 | 两个 `.workflow` 快速操作包任一存在 |
 
 - 结果缓存 1.5 秒：Windows 每次探测都要 fork `reg.exe`，5 秒一次轮询不能每次都拉进程
 - 只做存在性判断、只返回布尔值，绝不写入注册表或文件，不输出任何路径（沿用 `/status` 的脱敏红线）

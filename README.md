@@ -52,8 +52,8 @@ u32-local-server 把这层授权移到服务端，一次配置、长期可用：
 - 🔐 **权限控制** - 允许列表/拒绝列表机制控制文件访问（路径可设 只读/读写），拒绝列表优先
 - 🪟 **访问规则授权** - `u32-ls access <目录>` 起一次性本地服务 + 浏览器确认页，直接展示给定目录、用户点「允许」即生效；支持弹窗式目录选择器自选，无需手填路径；这是新增的唯一写入口，AI 禁止直接改配置
 - 🎨 **可视化配置** - Web 界面管理端口、MIME 类型；允许列表可直接删除、拒绝列表只读（新增走 `u32-ls access`）
-- 🚀 **开机自启** - 注册为系统服务（Windows 注册表 Run 键 / Linux systemd 用户级单元，免 sudo）
-- 📋 **右键菜单** - Windows 资源管理器；Linux 的 KDE 服务菜单、GNOME Nautilus 脚本与通用「打开方式」
+- 🚀 **开机自启** - 注册为系统服务（Windows 注册表 Run 键 / Linux systemd 用户级单元，免 sudo / macOS LaunchAgent）
+- 📋 **右键菜单** - Windows 资源管理器；Linux 的 KDE 服务菜单、GNOME Nautilus 脚本与通用「打开方式」；macOS Finder「快速操作」子菜单
 - 📺 **目录浏览** - 美观的目录列表页面
 - 🔁 **反向代理友好** - 页面全部使用相对链接，可直接挂到 Nginx 子路径
 
@@ -383,7 +383,7 @@ location / {
 | `u32-ls open <path>` | 在浏览器中打开 |
 | `u32-ls copy-url <path>` | 复制 URL 到剪贴板 |
 | `u32-ls access [path]` | 打开浏览器确认页，直接展示给定目录，用户点「允许」即写入；可浏览自选目录（访问规则唯一写入口）|
-| `u32-ls register` | 注册开机自启 + 右键菜单（Windows / Linux；Linux 不要加 sudo；macOS 暂不支持） |
+| `u32-ls register` | 注册开机自启 + 右键菜单（Windows / Linux / macOS；Linux 不要加 sudo） |
 | `u32-ls unregister` | 取消注册（只删 `register` 写的文件，不停止正在运行的服务） |
 | `u32-ls clear-artifacts` | 清空浏览器桥临时产物（不经 init，独立完成清空并汇报） |
 | `u32-ls version` | 显示版本号 |
@@ -412,7 +412,15 @@ location / {
   - **通用兜底**: 任何支持 Desktop Entry 的文件管理器，右键 → 「打开方式」里出现「通过浏览器打开 (u32-local-server)」「复制本地服务地址 (u32-local-server)」
 
 细节、落点文件清单与从 ≤2.0.3（system 级单元）迁移的步骤见 [docs/readme/cli.md](docs/readme/cli.md)。
-- ⚠️ **验证范围**：Linux 的自启、崩溃拉起、`register`/`unregister` 与各入口文件的传参已在 WSL（systemd 259）端到端实测；**真实 Dolphin / Nautilus 桌面下的右键点击尚未验证**（开发机无 Linux 桌面）。
+
+### macOS
+
+运行 `u32-ls register` 后（普通用户执行，不要加 sudo）：
+
+- **开机自启**: LaunchAgent `~/Library/LaunchAgents/cn.u32.local-server.plist`，登录时启动；进程异常退出由 launchd 自动拉起（`u32-ls stop` 正常退出则不拉起）
+- **Finder 快速操作**（二级子菜单；macOS 不允许第三方顶级右键菜单，那需要 Swift + 签名的 FinderSync 扩展）: 选中文件/文件夹 → 右键 → 「快速操作」（旧版系统叫「服务」）→ 「通过浏览器打开」「复制本地服务地址」
+
+> ⚠️ **验证范围**：macOS 分支**未经真机验证**（开发机无 Mac）。Linux 的自启、崩溃拉起、`register`/`unregister` 与各入口文件的传参已在 WSL（systemd 259）端到端实测；**真实 Dolphin / Nautilus 桌面下的右键点击尚未验证**。
 
 ## 路由表
 
@@ -453,7 +461,7 @@ location / {
 - **HTTP 服务器** - 原生 `http` 模块
 - **路径处理** - 统一 POSIX 路径，自动识别 Windows 盘符和 `~/`
 - **MIME 类型** - 内置 60+ 文件类型（文本/图片/视频/音频/文档/压缩包/3D 模型/字体）
-- **跨平台** - Windows（taskkill/VBS/注册表）与 Linux（信号/systemd 用户单元）双支持；macOS 的开浏览器/剪贴板已按 `open` / `pbcopy` 适配、`register` 暂不支持，**未经真机验证**（见 CHANGELOG）
+- **跨平台** - Windows（taskkill/VBS/注册表）、Linux（信号/systemd 用户单元）、macOS（信号/LaunchAgent）三平台；macOS 分支**未经真机验证**（见 CHANGELOG）
 
 ## 开发
 
@@ -488,6 +496,7 @@ node test/bridge.test.js  # 默认打 http://127.0.0.1:19527，可传自定义 b
 ```bash
 node test/browser-open.test.js        # 开浏览器的三平台分发（打桩 spawn，不真的弹浏览器）
 node test/cmd-service-linux.test.js   # Linux 自启单元 / 菜单入口 / 启动器模板；非 Windows 平台另用真实 /bin/sh 实跑入口脚本核对 argv
+node test/cmd-service-darwin.test.js  # macOS LaunchAgent / 快速操作模板；非 macOS 平台另用真实 /bin/sh 实跑 workflow 脚本核对 argv
 node test/daemon-start.test.js        # daemon 的后台启动：非 Linux / 未注册时仍走原 spawn 路径（打桩 spawn，不真的起服务）
 ```
 
@@ -521,6 +530,7 @@ src/tail-util.js      # tail -f 实现
 src/cmd-service.js    # register/unregister 的平台分发（Windows / Linux systemd；macOS 暂不支持）
 src/cmd-service-win32.js   # Windows 实现：注册表 Run 键自启 + 右键菜单 + 动态生成 VBS
 src/cmd-service-linux.js   # Linux 实现：systemd 用户级单元 + KDE/Nautilus/「打开方式」入口
+src/cmd-service-darwin.js  # macOS 实现：LaunchAgent + Finder 快速操作（未经真机验证）
 src/service-launcher.js    # Linux 启动器 ~/.u32-local-server/runtime/u32-ls-launcher.sh（VBS 的同构物）
 src/service-status.js # 注册状态探测（/api/service-status）：按平台委托上面的实现，结果缓存 1.5 秒
 scripts/reveal-activate.ps1 # Windows 专用：reveal 打开目录后把资源管理器窗口置前（绕过前台锁）

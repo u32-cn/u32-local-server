@@ -64,6 +64,13 @@
 - Nautilus 经 `NAUTILUS_SCRIPT_SELECTED_FILE_PATHS`（换行分隔）传选中项、老版本只传 `$1`；sh 脚本里表示换行用 `NL='\n'` 变量（`$'\n'` 不是所有 `/bin/sh` 都支持）
 - **开发机没有 Linux 桌面时的验证法**：PATH 前置假的 `dolphin` / `nautilus` 空命令，验证"会写哪些入口、权限对不对"；按 Desktop Entry 规范写一个 Exec 解析执行器，把 `index.js` 换成写 argv 的探针入口，核对各入口实收参数。这只证明"入口按规范被调用时传参正确"，**不等于真实右键点击验证过**，汇报必须写明
 
+### macOS（全部未经真机验证）
+
+- **plist / workflow 不手写 XML**：Node 写 JSON → `plutil -convert xml1` 转换 + `-lint` 校验，转义交给标准库（`.workflow` 结构以 macOS 26.6 实测的开源实现为蓝本，`inputMethod=1` 才是"输入作为参数"，写反脚本静默什么都不做）
+- **launchd 没有 systemd 那样的 StartLimit**：崩溃循环只会被内部 throttle 慢速重试，没有"5 次后放弃"；`kickstart -k` 是 SIGKILL，网页重启前要留出响应时间（现 sleep 1）
+- launchctl 是 `gui/<uid>` 域；`launchctl print` 的输出"不是 API，不要依赖"，取 PID 用 `launchctl list <label>` 首列
+- 逐项真机验证步骤：`.vtxf-ai-work/plans/20261221-182557-右键菜单跨平台扩展/macOS-验证清单.md`（拿到 Mac 先照它过一遍，别直接信）
+
 ### 在 WSL 里做 systemd 端到端测试（AI 会话）
 
 - WSL 在最后一个 `wsl.exe` 会话结束约 15 秒后自动关停发行版，用户级服务随之停止；验证"重启后自启"用 `wsl.exe --terminate <发行版>` 后再进入

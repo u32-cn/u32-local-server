@@ -504,10 +504,16 @@ function triggerDaemonCmd(cmd) {
   const { spawn } = require('child_process')
   try {
     // Linux 且由 systemd 托管时，重启交给 systemd：托管的实例不能"自己退出、由子进程拉起"，
-    // 主进程一退出整个单元的 cgroup 会被清空，拉起用的子进程一并被杀（见 cmd-service-linux.js）
+    // 主进程一退出整个单元的 cgroup 会被清空，拉起用的子进程一并被杀（见 cmd-service-linux.js）。
+    // macOS 的 launchd 托管实例同理（见 cmd-service-darwin.js）
     if (cmd === 'restart' && process.platform === 'linux' && require('./cmd-service-linux').isManagedBySystemd()) {
       logger.info(`[INFO] Managed by systemd: restarting via systemctl --user\n`)
       require('./cmd-service-linux').restartViaSystemd()
+      return
+    }
+    if (cmd === 'restart' && process.platform === 'darwin' && require('./cmd-service-darwin').isManagedPid(process.pid)) {
+      logger.info(`[INFO] Managed by launchd: restarting via launchctl kickstart -k\n`)
+      require('./cmd-service-darwin').restartViaLaunchd()
       return
     }
     const target = `"${process.execPath}" "${process.argv[1]}" ${cmd}`

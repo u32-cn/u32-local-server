@@ -17,7 +17,7 @@ npm 全局安装后提供 `u32-ls`（别名 `u32-local-server`）命令。安装
 | `u32-ls open [path]` | 浏览器打开首页或指定文件（无参开首页） |
 | `u32-ls copy-url <path>` | 复制 URL 到剪贴板 |
 | `u32-ls access [path]` | **访问规则唯一写入口（薄壳）**：用浏览器打开主服务授权对话框 `/access-dialog`（`path` 预填待授权目录），用户选目录、点「允许」即写入，即时生效。AI 只能引导打开对话框，禁止直接改配置，见 [access.md](access.md) |
-| `u32-ls register` | 注册开机自启 + 右键菜单（Windows / Linux；**Linux 不要加 sudo**）。macOS 暂不支持，见下文「开机自启与右键菜单」 |
+| `u32-ls register` | 注册开机自启 + 右键菜单（Windows / Linux / macOS；**Linux 不要加 sudo**）。详见下文「开机自启与右键菜单」 |
 | `u32-ls unregister` | 取消注册：只删 `register` 写的文件，不停止正在运行的服务 |
 | `u32-ls clear-artifacts` | 清空浏览器桥临时产物目录（等效 `DELETE /bridge/api/artifacts`） |
 | `u32-ls gen-dir-listing <dir> [--deep] [--prune-if <文件名>]...` | 为目录预生成静态清单 `.u32-dir.json`（`--deep` 递归子目录），供 GitHub Pages 等静态托管使用，与动态端点同格式；覆写保留 `created`，见 [dir-listing.md](dir-listing.md)。`--prune-if` 边界文件机制（可重复传，任一命中即剪）：含边界文件的目录**整体跳过**——不生成其清单、不递归子目录，并顺带清掉其自身与子目录下已生成的清单 |
@@ -65,10 +65,22 @@ npm 全局安装后提供 `u32-ls`（别名 `u32-local-server`）命令。安装
   ```
 - `unregister` 只删带生成标记的自家文件；同名文件不是本工具写的会提示 `Skip (not created by u32-ls)` 并保留
 
-### macOS
+### macOS（LaunchAgent + Finder 快速操作）
 
-暂不支持 `register`（命令会明确报错，首页注册按钮给出同样提示）；可自行配置 launchd。
+`u32-ls register` 以普通用户执行，不要加 `sudo`（注册的是用户级 LaunchAgent，检测到 `SUDO_USER` 会直接报错退出）。
+
+| 项 | 落点 | 说明 |
+|---|---|---|
+| 启动器 | `~/.u32-local-server/runtime/u32-ls-launcher.sh` | 与 Linux 同一份生成逻辑，各入口只指向它 |
+| 开机自启 | `~/Library/LaunchAgents/cn.u32.local-server.plist` | 登录时启动；异常退出由 launchd 自动拉起，`u32-ls stop` 正常退出则不拉起 |
+| 快速操作 | `~/Library/Services/通过浏览器打开.workflow`、`…/复制本地服务地址.workflow` | Finder 选中文件/文件夹 → 右键 → 「快速操作」（旧版系统叫「服务」）。**二级子菜单**——macOS 不允许第三方顶级右键菜单（那需要 Swift + 签名的 FinderSync 扩展）。菜单没出现时到 系统设置 → 通用 → 登录项与扩展 → 扩展 → Finder 勾选 |
+
+- plist / workflow 不手写 XML：由 Node 写出 JSON 后调用系统自带 `plutil -convert xml1` 转换并 `-lint` 校验
+- 查看与排错：`launchctl list cn.u32.local-server`（首列 PID）、`~/Library/Logs` 之外的服务日志在 `~/.u32-local-server/logs/launchd.{out,err}.log`
+- `unregister` 同样只删自家文件、不停止正在运行的服务；输出里给出立即卸载命令 `launchctl bootout gui/$(id -u)/cn.u32.local-server`
+- 已注册后 `u32-ls start` / `restart` / `open` 的自动拉起与首页重启经 `launchctl kickstart` 执行，实例保持受 launchd 托管
 
 ### ⚠️ 验证范围
 
-Linux 的自启、崩溃拉起、`register` / `unregister`、各入口文件按 Desktop Entry / Nautilus 规范被调用时的传参，已在 WSL（Ubuntu 26.04，systemd 259）端到端实测。**真实 Dolphin / Nautilus 桌面下的右键点击尚未验证**（开发机无 Linux 桌面）；snap 打包的 Nautilus 脚本目录可能不同，`register` 检测到 snap 版会给出警告。菜单不出现时请反馈发行版、桌面环境与文件管理器版本。
+- **Linux**：自启、崩溃拉起、`register` / `unregister`、各入口文件按 Desktop Entry / Nautilus 规范被调用时的传参，已在 WSL（Ubuntu 26.04，systemd 259）端到端实测；**真实 Dolphin / Nautilus 桌面下的右键点击尚未验证**。snap 打包的 Nautilus 脚本目录可能不同，`register` 检测到会给出警告。
+- **macOS**：整个分支**未经真机验证**（开发机无 Mac）。生成物结构与 `launchctl` 用法均以官方手册与 macOS 26.6 实测过的开源实现为蓝本，`test/cmd-service-darwin.test.js` 覆盖模板与脚本传参，但 launchd / plutil / Finder 全链路待真机确认。菜单不出现或行为异常请反馈 macOS 版本与现象。

@@ -1,7 +1,7 @@
 // register / unregister 的平台分发与公共逻辑。平台实现：
 //   Windows → cmd-service-win32.js（HKCU Run 自启 + 右键菜单）
 //   Linux   → cmd-service-linux.js（systemd 用户级单元 + 文件管理器右键菜单）
-//   macOS   → 暂不支持
+//   macOS   → cmd-service-darwin.js（LaunchAgent 自启 + Finder 快速操作；未经真机验证）
 const fs = require('fs')
 const path = require('path')
 const { execSync } = require('child_process')
@@ -29,11 +29,6 @@ function systemdAvailable() {
 
 function unsupportedMessage() {
   const platform = process.platform
-  if (platform === 'darwin') {
-    process.stderr.write('[CMD-SERVICE] Error: macOS is not supported yet (consider launchd for autostart).\n')
-    process.stderr.write('[CMD-SERVICE] 错误：暂不支持 macOS 开机自启注册（可自行配置 launchd）。\n')
-    return
-  }
   if (platform === 'linux') {
     process.stderr.write('[CMD-SERVICE] Error: systemd is not available on this system (no /run/systemd/system).\n')
     process.stderr.write('[CMD-SERVICE] 错误：当前系统 systemd 不可用，无法注册开机自启。\n')
@@ -55,6 +50,7 @@ function run(argv) {
   const isWin = process.platform === 'win32'
   const impl = isWin ? require('./cmd-service-win32')
     : process.platform === 'linux' && systemdAvailable() ? require('./cmd-service-linux')
+    : process.platform === 'darwin' ? require('./cmd-service-darwin')
     : null
 
   if (!impl) {
@@ -62,7 +58,8 @@ function run(argv) {
     process.exit(1)
   }
 
-  process.stdout.write(`[CMD-SERVICE] Platform detected: ${isWin ? 'Windows' : 'Linux (systemd)'}\n`)
+  const platformName = isWin ? 'Windows' : process.platform === 'darwin' ? 'macOS' : 'Linux (systemd)'
+  process.stdout.write(`[CMD-SERVICE] Platform detected: ${platformName}\n`)
   process.stdout.write(`[CMD-SERVICE] Action: ${action}\n`)
 
   if (action === 'register') warnIfNpxCache()

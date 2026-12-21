@@ -412,11 +412,8 @@ function handleServiceAPI(req, res) {
     }
 
     // 服务端明确拒绝时带上 hint，前端直接展示，不让子进程"拉起了却必败"再空等轮询：
-    // macOS 暂不支持注册；Linux 注册的是 systemd 用户级单元、不需要提权，但本服务若不在桌面会话内启动
+    // Linux 注册的是 systemd 用户级单元、不需要提权，但本服务若不在桌面会话内启动
     // （旧的 system 级单元、SSH 登录），systemctl --user 连不上用户总线
-    if (process.platform === 'darwin') {
-      return sendJson(res, { ok: false, error: 'unsupported-platform', hint: 'macOS 暂不支持注册开机自启与右键菜单' })
-    }
     if (process.platform === 'linux' && !require('./cmd-service-linux').userManagerReachable()) {
       return sendJson(res, {
         ok: false,
