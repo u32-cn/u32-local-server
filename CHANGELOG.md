@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## [Unreleased]
+## [2.0.0] - 2026-12-21
 
 - 🐛 register 生成的 VBS 脚本改写入 `~/.u32-local-server/runtime/`（原写在包目录 `runtime/`，`npm i -g` 升级会连同包目录一起删掉，导致开机自启与右键菜单失效、需重新 register）；`unregister` 顺带兜底清理旧位置的 3 个 VBS。修复 `u32-ls access` 引用未定义变量抛 `ReferenceError`；未知命令不再落入前台启动服务，改为明确报错并以退出码 1 结束
 
