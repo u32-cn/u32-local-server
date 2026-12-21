@@ -55,7 +55,6 @@ u32-local-server 把这层授权移到服务端，一次配置、长期可用：
 - 🚀 **开机自启** - 注册为系统服务（Windows 注册表 Run 键 / Linux systemd）
 - 📋 **右键菜单** - Windows 集成文件/文件夹右键菜单
 - 🖥️ **免 Node 安装包（仅 Windows）** - 单文件 exe 自带 Node 运行时，约 24MB 安装包，PowerShell 一行命令 `irm https://u32-local-server.u32.cn/install.txt | iex` 安装（也可下载 setup 双击），写用户 PATH、无需装 Node；macOS/Linux 无安装包，用 npm 版
-- 🔔 **系统托盘（Windows）** - 通知区域图标，按服务状态置灰/激活，右键启动/停止/查看网页/退出（查看网页不启动服务）
 - 📺 **目录浏览** - 美观的目录列表页面
 - 🔁 **反向代理友好** - 页面全部使用相对链接，可直接挂到 Nginx 子路径
 
@@ -82,8 +81,8 @@ irm https://u32-local-server.u32.cn/install.txt | iex
 脚本会读取 `latest.yml` 取最新版 → 下载 `u32-local-server-setup-<版本>.exe` → 校验 SHA256 → 静默安装 → 校验版本并等待服务启动 → 刷新用户 PATH（安装目录置前）。只装最新版，不做版本钉选；脚本下载进内存执行，不落盘。也可从 [GitHub Releases](https://github.com/u32-cn/u32-local-server/releases/latest) 手动下载 setup 双击安装。exe 用 Node SEA 把源码与运行时打成单文件，自带 Node，目标机器无需装 Node。
 
 - 装到 `%LOCALAPPDATA%\Programs\u32-local-server`（用户目录，`lowest` 权限，不弹 UAC）；安装器把安装目录**前置写入用户 PATH**（保留 `REG_EXPAND_SZ` 类型），卸载时自动移除 → 新开终端可直接使用 `u32-ls`
-- 开始菜单**唯一** `u32-local-server` 快捷方式，点击执行 `u32-ls launch`：启动服务 + 拉起托盘（幂等，重复点不会起第二份）
-- 安装时自动 `register`（HKCU 开机自启 + 右键菜单）并 `launch`；托盘图标按服务状态切换：运行中=红 LS、未运行=灰 LS，右键启动/停止/查看网页/退出，查看网页只开浏览器不启动服务
+- 开始菜单**唯一** `u32-local-server` 快捷方式，点击执行 `u32-ls open`：打开首页（服务未运行则先启动）
+- 安装时自动 `register`（HKCU 开机自启 + 右键菜单）；
 - 若同时装过 npm 全局版，脚本只警告不自动卸载；安装目录在 PATH 中置前，新终端 `u32-ls` 命中 exe 版，旧版可自行 `npm uninstall -g u32-local-server`
 - 安装包约 24MB（exe 本体 ~85MB，Inno Setup LZMA2 压缩）；服务端功能与 npm 版完全一致
 - exe 未签名，首次运行 SmartScreen 可能提示，选「更多信息 → 仍要运行」
@@ -382,7 +381,6 @@ location / {
 
 | 命令 | 说明 |
 |---|---|
-| `u32-ls launch` | 启动服务 + 托盘图标（幂等；安装包快捷方式入口。Linux/macOS 等同 `start`）|
 | `u32-ls start` | 启动后台服务器 |
 | `u32-ls stop` | 停止服务器 |
 | `u32-ls restart` | 重启服务器 |
@@ -394,7 +392,6 @@ location / {
 | `u32-ls access [path]` | 打开浏览器确认页，直接展示给定目录，用户点「允许」即写入；可浏览自选目录（访问规则唯一写入口）|
 | `u32-ls register` | 注册开机自启 + 右键菜单 |
 | `u32-ls unregister` | 取消注册 |
-| `u32-ls tray` | 启动 Windows 系统托盘图标（仅 Windows；按服务状态置灰/激活）|
 | `u32-ls clear-artifacts` | 清空浏览器桥临时产物（不经 init，独立完成清空并汇报） |
 | `u32-ls version` | 显示版本号 |
 | `u32-ls --help` | 显示帮助信息 |
@@ -414,8 +411,6 @@ location / {
   - 「复制 URL」- 复制文件夹的访问 URL
 - **文件夹背景右键**:
   - 「在浏览器中打开当前目录」- 快速打开当前文件夹
-
-**系统托盘**（免 Node 安装包）：通知区域常驻图标，运行中=红 LS / 未运行=灰 LS（每 1.5s 探测端口自动切换）。右键菜单：启动服务 / 停止服务 / 查看网页 / 退出；左键双击 = 查看网页。「查看网页」只调默认浏览器打开首页，不会启动服务。
 
 ### Linux
 
@@ -497,8 +492,8 @@ node test/bridge.test.js  # 默认打 http://127.0.0.1:19527，可传自定义 b
 ### 架构
 
 ```
-src/index.js          # 入口：命令分发（launch/start/stop/restart/status/logs/url/open/copy-url/
-                      #       register/unregister/tray/clear-artifacts/version/help）+ startServer()
+src/index.js          # 入口：命令分发（start/stop/restart/status/logs/url/open/copy-url/
+                      #       register/unregister/clear-artifacts/version/help）+ startServer()
 src/router.js         # 服务器路由分发；POST 写接口同源 Origin 校验防 CSRF；请求指标钩子
 src/config.js         # 配置读写（~/.u32-local-server/config/main.json），旧格式自动迁移
 src/permission.js     # 权限校验：isAllowed / isWritable，deny 优先于 allow，allow 空=拒绝所有
@@ -520,8 +515,6 @@ src/picker.js         # 选择器入口（仅委托）→ src/picker/ 目录：
 src/daemon.js         # start/stop/restart/status/logs 守护进程管理
                       #   Windows: taskkill + VBS；Linux: spawn + PID 文件
 src/sea-assets.js     # 资源读取抽象：SEA 模式走 sea.getAsset，node 直跑走磁盘
-src/cmd-launch.js     # launch：启动服务 + 托盘（均幂等），安装包快捷方式入口
-src/cmd-tray.js       # tray：释放嵌入的 ps1/双 ICO 到 runtime，经 wscript 拉起托盘
 src/file-logger.js    # 文件日志 + 2MB 轮转（保留 10 个历史文件）
 src/logger.js         # 双输出日志（控制台 + 文件）
 src/tail-util.js      # tail -f 实现
@@ -529,16 +522,14 @@ src/cmd-service.js    # register/unregister：注册表 Run 键自启 + 右键�
 scripts/build-sea.js  # SEA 打包：bundle 源码 + 嵌入静态资源 → dist/u32-ls.exe
 scripts/build-icon.js # 零依赖从点阵生成 ls.ico（红/激活）与 ls-gray.ico（灰/未运行）
 scripts/installer.iss # Inno Setup：产出 u32-local-server-setup-<版本>.exe
-scripts/tray.ps1      # Windows 托盘助手（PowerShell NotifyIcon，端口探测切图标）
 scripts/reveal-activate.ps1 # Windows 专用：reveal 打开目录后把资源管理器窗口置前（绕过前台锁）
-resources/            # ls.svg 源图 + ls.ico / ls-gray.ico 两态托盘图标
 ```
 
 ### 启动 / 停止流程
 
 启动：`u32-ls start` → daemon.js spawn 子进程（同入口、不带命令参数）→ 子进程落到 `startServer()`：加载配置 → 创建 HTTP 服务器 → 注册路由 → 监听端口 → listen 成功回调中写 PID 文件（PID 文件唯一写入者）。
 
-`u32-ls launch`（安装包快捷方式入口）= 探 PID 文件，服务未运行则走上述 start 流程；Windows 再经 `cmd-tray.js` 用 wscript 拉起 `tray.ps1`。托盘写 `runtime/tray.lock` 记录自身 PID，`launch` 与安装 `[Run]` 重复触发时幂等跳过。托盘每 1.5s TCP 探测端口切图标；菜单「查看网页」直接开浏览器不碰服务，「退出」结束托盘进程。
+`u32-ls open` = 服务未运行则先走上述 start 流程，再打开浏览器首页。
 
 停止：`u32-ls stop` → 读 PID 文件 → Windows `taskkill /PID xxx /T /F` / Linux `process.kill(pid, SIGTERM)` → 删 PID 文件。
 

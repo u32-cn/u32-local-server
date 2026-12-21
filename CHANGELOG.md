@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+- 💥 **Breaking**：移除 Windows 系统托盘与安装包自动升级。删除 `u32-ls launch` / `tray` / `tray-stop` / `update` 四个命令、`GET/POST /api/update`、`src/update.js` / `src/cmd-update.js` / `src/cmd-tray.js` / `src/cmd-launch.js` / `scripts/tray.ps1`、`resources/` 托盘图标与首页「软件更新」运维卡；启动后每 6h 的自动升级调度一并移除。npm 版升级方式：`u32-ls stop` → `npm i -g u32-local-server@latest` → `u32-ls start`。「一键启动」用 `u32-ls open`（服务未运行则先启动）
+
 - ♻️ 代码精简重构第四批（死导出清理，功能零变化）：删除 9 个仓库内零引用的 `module.exports` 字段（`config.CONFIG_DIR`、`fs-api.ACTIONS`、`sysinfo.PROC_STARTED_AT`、`cmd-service.getVbsPath`、`picker/api.typeLabelOf`+`API_PREFIX`、`picker/page.parseOptions`+`MODES`、`picker/assets.ASSETS`、`artifacts.limits`），函数/变量定义全部保留；`dir-listing` 文件格式契约、`sea-assets.assetExists`、`service-status.invalidate` 按方案保留；`update.pruneCache` 未接线不删，已记待办
 - ♻️ 代码精简重构第三批（token 逻辑收敛，功能零变化）：新增 `src/page-token.js` 导出 `createTokenStore()`（`issueToken` 一次性签发 / `consumeToken` 单次核销 / `peekToken` 只读校验），`/access-dialog` 与 `/source-allow` 两页共用；令牌规则一字不改（32 字节 hex、10 分钟 TTL、池上限 32、签发先清过期）。`access-dialog` 的 `entryPath` 改用 `permission.js` 正本（补导出）。`readBody` 两份行为有差异，按决策保留不动。实测：页面流程授权落盘 → 同 token 复用 403 → 外部无 token 直调 grant 403
 - ♻️ 代码精简重构第二批（引导页去重，功能零变化）：新增 `src/guide-common.js`，收敛 `/access-guide`、`/source-guide`、`/picker-guide` 三页逐字相同的内联 CSS（拆头/中/尾三段连续公共块）与 `showResult` 客户端脚本片段，`serve` 统一为 `serveGuide` 工厂（picker 的 CORS 头经 extraHeaders 保留）。三页渲染输出经逐字节 diff 验证与重构前完全一致；`poll` / `openCentered`（弹窗尺寸不同）/ `renderCards` 存在真实差异，按方案保留
