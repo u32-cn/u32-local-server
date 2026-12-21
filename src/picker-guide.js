@@ -5,6 +5,7 @@
 
 const logger = require('./logger')
 const { escapeHtml } = require('./utils')
+const { GUIDE_HEAD_CSS, GUIDE_MID_CSS, GUIDE_TAIL_CSS, serveGuide } = require('./guide-common')
 
 // 三种模式卡片定义：URL 参数与回传协议严格对应 src/picker/page.js 与 docs/readme/picker.md
 const CARDS = [
@@ -107,29 +108,10 @@ function renderPage(config) {
 <link rel="icon" type="image/svg+xml" href="./public/favicon.svg">
 <link rel="stylesheet" href="./public/css/base.css">
 <style>
-  .main h1 { margin: 0 0 10px; font-size: 19px; font-weight: 500; letter-spacing: -.01em; }
-  .intro { margin: 0 0 18px; font-size: 13.5px; line-height: 1.7; color: var(--dim); }
-  .intro a { color: var(--blue); }
-  .mode-card { margin-bottom: 14px; }
-  .card-head { padding: 14px 18px; }
-  .card-head .no {
-    width: 26px; height: 26px; flex-shrink: 0; border-radius: 8px; background: var(--blue-soft);
-    display: flex; align-items: center; justify-content: center;
-    font-family: var(--mono); font-size: 12px; color: var(--blue);
-  }
-  .card-title { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; }
-  .card-title h2 { margin: 0; font-size: 15px; font-weight: 500; }
+${GUIDE_HEAD_CSS}
   .mode-tag { font-family: var(--mono); font-size: 11.5px; color: var(--faint); background: #F4F4F7; border-radius: 6px; padding: 2px 8px; }
-  .try { flex-shrink: 0; }
-  .card-body { padding: 0 18px 16px; }
-  .desc { margin: 12px 0; font-size: 12.5px; line-height: 1.6; color: var(--dim); }
-  .code {
-    margin: 0; padding: 14px 16px; background: #FAFAFC; border: 1px solid var(--line);
-    border-radius: var(--radius-sm); overflow-x: auto;
-    font-family: var(--mono); font-size: 12px; line-height: 1.7; color: #2C2C33;
-  }
-  .result { margin-top: 12px; }
-  .result-h { margin-bottom: 6px; font-size: 12px; font-weight: 500; color: var(--green); }
+${GUIDE_MID_CSS}
+${GUIDE_TAIL_CSS}
   .result .code { border-color: var(--green-soft); }
 
   /* 内置 iframe 模态弹窗 */
@@ -237,17 +219,7 @@ function renderPage(config) {
 }
 
 function serve(req, res, config) {
-  if (req.method !== 'GET') {
-    res.writeHead(405, { 'Content-Type': 'text/plain; charset=utf-8' })
-    return res.end('Method Not Allowed')
-  }
-  logger.debug('[PICKER-GUIDE] Serving picker guide page\n')
-  res.writeHead(200, {
-    'Content-Type': 'text/html; charset=utf-8',
-    'Cache-Control': 'no-store',
-    'access-control-allow-origin': '*',
-  })
-  res.end(renderPage(config))
+  serveGuide(req, res, '[PICKER-GUIDE] Serving picker guide page', renderPage(config), { 'access-control-allow-origin': '*' })
 }
 
 module.exports = { serve, renderPage }

@@ -5,6 +5,7 @@
 const logger = require('./logger')
 const { normalizeOrigins } = require('./config')
 const { escapeHtml } = require('./utils')
+const { GUIDE_HEAD_CSS, GUIDE_MID_CSS, SHOW_RESULT_JS, serveGuide } = require('./guide-common')
 
 function renderScript() {
   // 贴到该站点浏览器控制台执行：列目录（只读）→ 注册桥
@@ -51,21 +52,8 @@ function renderPage(config) {
 <link rel="icon" type="image/svg+xml" href="./public/favicon.svg">
 <link rel="stylesheet" href="./public/css/base.css">
 <style>
-  .main h1 { margin: 0 0 10px; font-size: 19px; font-weight: 500; letter-spacing: -.01em; }
-  .intro { margin: 0 0 18px; font-size: 13.5px; line-height: 1.7; color: var(--dim); }
-  .intro a { color: var(--blue); }
-  .mode-card { margin-bottom: 14px; }
-  .card-head { padding: 14px 18px; }
-  .card-head .no {
-    width: 26px; height: 26px; flex-shrink: 0; border-radius: 8px; background: var(--blue-soft);
-    display: flex; align-items: center; justify-content: center;
-    font-family: var(--mono); font-size: 12px; color: var(--blue);
-  }
-  .card-title { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; }
-  .card-title h2 { margin: 0; font-size: 15px; font-weight: 500; }
-  .try { flex-shrink: 0; }
-  .card-body { padding: 0 18px 16px; }
-  .desc { margin: 12px 0; font-size: 12.5px; line-height: 1.6; color: var(--dim); }
+${GUIDE_HEAD_CSS}
+${GUIDE_MID_CSS}
   .code {
     margin: 0; padding: 14px 16px; background: #FAFAFC; border: 1px solid var(--line);
     border-radius: var(--radius-sm); overflow-x: auto;
@@ -173,12 +161,7 @@ function renderPage(config) {
     }).join('') + '</ul>'
   }
 
-  function showResult(text) {
-    var box = document.querySelector('[data-result]')
-    if (!box) return
-    box.hidden = false
-    box.querySelector('code').textContent = text
-  }
+${SHOW_RESULT_JS}
 
   function poll(prev) {
     var tries = 0
@@ -238,16 +221,7 @@ function renderPage(config) {
 }
 
 function serve(req, res, config) {
-  if (req.method !== 'GET') {
-    res.writeHead(405, { 'Content-Type': 'text/plain; charset=utf-8' })
-    return res.end('Method Not Allowed')
-  }
-  logger.debug('[SOURCE-GUIDE] Serving source guide page\n')
-  res.writeHead(200, {
-    'Content-Type': 'text/html; charset=utf-8',
-    'Cache-Control': 'no-store',
-  })
-  res.end(renderPage(config))
+  serveGuide(req, res, '[SOURCE-GUIDE] Serving source guide page', renderPage(config))
 }
 
 module.exports = { serve, renderPage }
