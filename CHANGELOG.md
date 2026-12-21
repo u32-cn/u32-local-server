@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## [Unreleased]
+## [2.1.0] - 2026-12-21
 
 - 🐛 修复 macOS 下 `u32-ls copy-url` 不可用：`cmd-copy-url.js` 没有 darwin 分支，落入 Linux 分支去找 `xclip` / `wl-copy`（macOS 两者皆无），最终报 `no clipboard tool found`。现改用系统自带的 `pbcopy`（与 Windows 的 `clip` 一样经 stdin 写入，不带尾随换行）
 - 🐛 修复 macOS 下 `u32-ls open`、`u32-ls access` 不可用：两处（`cmd-open.js`、`src/index.js` 的 `access`）在非 Windows 平台写死 `xdg-open`，macOS 没有该命令。现统一调用 `browser-open.js` 的 `openExternal()`（Windows `cmd /c start` / macOS `open` / Linux `xdg-open`），仓库内三份重复的平台分叉收敛为一份；拉起浏览器失败由静默崩溃改为记日志，`access` 先打印地址再开浏览器，失败时仍可手动访问
