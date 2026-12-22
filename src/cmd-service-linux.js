@@ -120,7 +120,10 @@ function openWithContent(launcher, entry) {
     'Comment=用本地服务 u32-local-server 在浏览器里打开文件或文件夹',
     'Comment[en]=Open the file or folder in the browser through the local u32-local-server',
     `Exec=${desktopExecQuote(launcher)} ${entry.cmd} %F`,
-    'MimeType=all/allfiles;inode/directory;',
+    // all/allfiles 是 KDE 服务菜单的伪类型，GIO / desktop-file-validate 都不认：
+    // 带它会让整个 desktop 入口被忽略（麒麟 UKUI/peony 上右键「打开方式」完全看不到）。
+    // 这里只登记文件夹这一真实 MIME，保证「打开方式」里至少有一个可用入口。
+    'MimeType=inode/directory;',
     'Categories=Utility;',
     `${OWNER_MARK}true`,
     '',

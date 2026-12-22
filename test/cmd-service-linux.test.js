@@ -72,7 +72,8 @@ const assertLfOnlyAscii = (name, text) => {
 {
   const entry = linux.openWithContent(LAUNCHER, { cmd: 'copy-url', label: '复制本地服务地址', labelEn: 'Copy Local URL' })
   assert.ok(entry.includes('Type=Application\n'))
-  assert.ok(entry.includes('MimeType=all/allfiles;inode/directory;\n'), '文件与文件夹都能用它打开')
+  assert.ok(entry.includes('MimeType=inode/directory;\n'), '只登记文件夹：all/allfiles 是 KDE 伪类型，GIO 不认会让整个入口失效')
+  assert.ok(!entry.includes('all/allfiles'), '不得包含 KDE 伪类型 all/allfiles')
   assert.ok(entry.includes(`Exec=${LAUNCHER_DESKTOP} copy-url %F\n`))
   assert.ok(entry.includes('X-u32-LocalServer=true\n'))
 }

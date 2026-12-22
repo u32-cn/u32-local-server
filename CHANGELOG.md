@@ -2,6 +2,10 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.1.2] - 2026-12-22
+
+- 🐛 修复 Linux 通用「打开方式」入口在麒麟 UKUI/peony 等 GIO 桌面上完全不显示：生成的 desktop 文件 `MimeType` 含 KDE 专用伪类型 `all/allfiles`，`desktop-file-validate` 判为非法、GIO 不认，导致注册后「打开方式」里看不到「通过浏览器打开 / 复制本地服务地址」。现改为只登记合法 MIME `inode/directory`（文件夹）；普通文件本就无法用通用伪类型覆盖，如需在文件上出现须逐类登记真实 MIME。KDE 服务菜单里的 `all/allfiles` 是 KDE 合法写法，保持不变。
+
 ## [2.1.1] - 2026-12-21
 
 - 🐛 修复 macOS 上全新机器 `u32-ls register` 必失败：`registerAutostart` 读取 `~/.u32-local-server/server.pid` 没有 try/catch，全新机器上该文件不存在（服务从未运行过），`readFileSync` 抛异常导致自启注册总是失败（右键菜单仍会装上）。现按"文件不存在 = 未托管 = 0"处理，走正常 bootstrap。2.1.0 引入，仅影响 macOS；Windows / Linux 不受影响

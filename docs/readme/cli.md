@@ -53,7 +53,7 @@ npm 全局安装后提供 `u32-ls`（别名 `u32-local-server`）命令。安装
 | 开机自启 | `~/.config/systemd/user/u32-local-server.service` | 登录时启动；异常退出 3 秒后自动拉起，120 秒内失败 5 次后放弃；`u32-ls stop` 属正常退出，不拉起 |
 | KDE 服务菜单 | `~/.local/share/kio/servicemenus/u32-local-server.desktop` | 检测到 `dolphin` / `konqueror` / `krusader` 才写。文件、文件夹右键 → 「u32 Local Server」子菜单 |
 | Nautilus 脚本 | `~/.local/share/nautilus/scripts/通过浏览器打开`、`…/复制本地服务地址` | 检测到 `nautilus` 才写。选中文件/文件夹右键 → 「脚本」子菜单；**空白处右键菜单里没有** |
-| 「打开方式」 | `~/.local/share/applications/u32-local-server-open.desktop`、`…-copy-url.desktop` | 总是写。支持 Desktop Entry 的文件管理器都可经右键 → 「打开方式」调用 |
+| 「打开方式」 | `~/.local/share/applications/u32-local-server-open.desktop`、`…-copy-url.desktop` | 总是写。支持 Desktop Entry 的文件管理器可在**文件夹**右键 → 「打开方式」里调用（只登记 `inode/directory`；普通文件需在 KDE/Nautilus 入口里操作） |
 
 - 查看与排错：`systemctl --user status u32-local-server`、`journalctl --user -u u32-local-server -n 20`
 - **已注册后实例始终受托管**：`u32-ls start`、`u32-ls restart`、`u32-ls stop` 后再启动、`u32-ls open` 的自动拉起，以及首页的重启，都经 systemd 执行；用户主动发起的启动/重启前会清空 systemd 的启动计数，连续重启不会被「Start request repeated too quickly」拒绝。systemd 用不了时（没有会话总线等）回退为直接启动并给出警告。未注册时与以前一样直接启动，不经 systemd
