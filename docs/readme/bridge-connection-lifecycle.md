@@ -43,7 +43,7 @@
 - **register 是立即返回的**——页面的"已连接"确认就来自这次响应（如 u32-earth 收到
   `appInstanceId` 后置 status=connected，工具栏按钮变绿）。
 - `help` 是必传的协议自述：AI 经 `GET /bridge/api/apps` 读 help 即学会该 App 的指令用法。
-- 校验：Host 头固定校验本机回环地址（防 DNS rebinding）；Origin 分两级——本机回环放行，跨源浏览器请求仅在该 Origin 已列入 `trustedOrigins` 时放行，否则 403（可在 `/source-allow` 授权页批准）。
+- 校验：Host 头固定校验本机回环地址（防 DNS rebinding）；Origin 只放行同源与 `trustedOrigins` 内来源（本机回环任意端口不再隐式放行），否则 403（客户端先调 `GET /api/origin-check`，未信任时主动弹 `/source-allow` 授权）。
 
 ## 4. 在线维持：长轮询 + 25s 空心跳
 

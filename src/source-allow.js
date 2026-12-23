@@ -15,6 +15,9 @@ const { issueToken, consumeToken } = require('./page-token').createTokenStore()
 
 function renderPage(origin, token, invalid) {
   const title = '可信来源授权'
+  // 非法 origin 不参与 postMessage；< 转义防提前结束脚本
+  const safeOrigin = invalid ? '' : (origin || '')
+  const originJson = JSON.stringify(safeOrigin).replace(/</g, '\\u003c')
   const body = invalid
     ? `<h1>${title}</h1>
        <p class="sub">来源参数非法：仅接受 http/https 形式的 scheme://host[:port]，不带路径。</p>`
@@ -60,7 +63,17 @@ function renderPage(origin, token, invalid) {
 </div>
 <script>
 const TOKEN = ${JSON.stringify(token)}
-function closeWindow() { window.close() }
+const REQUEST_ORIGIN = ${originJson}
+function notifyOpener(action, grantedOrigin) {
+  if (!window.opener || !REQUEST_ORIGIN) return
+  try {
+    window.opener.postMessage(
+      { source: 'u32-source-allow', action: action, origin: grantedOrigin || REQUEST_ORIGIN },
+      REQUEST_ORIGIN
+    )
+  } catch (e) {}
+}
+function closeWindow() { notifyOpener('denied'); window.close() }
 async function grant() {
   const btn = document.getElementById('grant-btn')
   const resultBox = document.getElementById('result')
@@ -69,10 +82,11 @@ async function grant() {
     const res = await fetch('/source-allow/api/grant', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Source-Token': TOKEN },
-      body: JSON.stringify({ origin: ${JSON.stringify(origin || '')} })
+      body: JSON.stringify({ origin: REQUEST_ORIGIN })
     })
     const data = await res.json()
     if (!res.ok || !data.ok) throw new Error(data.error || ('http ' + res.status))
+    notifyOpener('granted', data.origin)
     resultBox.style.display = 'block'
     resultBox.textContent = '已允许 ' + data.origin + '，可关闭本窗口。'
     setTimeout(function () { window.close() }, 200)

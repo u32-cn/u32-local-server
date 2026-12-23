@@ -73,8 +73,8 @@ curl -X POST $BASE/bridge/api/send/0f8a… -H "Content-Type: application/json" \
 
 ## 跨源接入与授权
 
-- **默认只放行本机**：`trustedOrigins` 默认为空，任何外部站点（如 `https://earth.u32.cn`）调 `/bridge/api/**` 都会被 403 拒绝，浏览器常把缺 CORS 头的 403 报成 `No 'Access-Control-Allow-Origin' header`。
-- **授权流程**：外部站点发起请求被拒后，服务端会在节流窗口内自动打开 `/source-allow?origin=<站点>` 授权页；用户点「允许」才把该 Origin 写入 `trustedOrigins`，立即生效。删除来源在 `/config` 页操作。
+- **默认只放行同源与白名单**：`trustedOrigins` 默认为空，凡带 `Origin` 的请求（含 `localhost` / `127.0.0.1` 任意端口）调 `/bridge/api/**` 都会被 403 拒绝；浏览器常把缺 CORS 头的 403 报成 `No 'Access-Control-Allow-Origin' header`。无 `Origin` 的同源请求与 CLI 按既有口径放行。
+- **授权流程**：宿主先调只读 `GET /api/origin-check` 检测，未信任时由客户端 `window.open(dialogUrl)` 主动打开 `/source-allow?origin=<站点>` 授权页（服务端不再因 403 自动弹窗）；用户点「允许」才把该 Origin 写入 `trustedOrigins`，立即生效，授权结果经 `postMessage` 回传 opener。删除来源在 `/config` 页操作。
 - **接入地址**：bridge-client 默认连 `http://127.0.0.1:19527`；改过端口时，用页面 URL 参数 `?bridge=<base>` 或 `window.__U32_BRIDGE_BASE__` 覆盖。
 - **Private Network Access**：公网 HTTPS 页面访问 `127.0.0.1` 属跨私网，预检需 `Access-Control-Allow-Private-Network: true`（服务端仅对本机或已批准来源回此头）；Chrome 还会弹「允许访问本地网络」权限气泡，须用户点允许，程序无法绕过。
 - 引导与测试脚本见 `/source-guide`。

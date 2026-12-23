@@ -1,6 +1,6 @@
 {
   "name": "u32-local-server",
-  "version": "2.1.2",
+  "version": "2.2.0",
   "description": "Local HTTP file server and proxy",
   "main": "src/index.js",
   "bin": {

@@ -1,8 +1,8 @@
 // 可信网页来源（Origin）白名单与待批准队列
 // - 白名单判定只读配置 trustedOrigins；列表内站点可跨源调用桥 /api/fs /picker/api
 // - 未命中的来源记入内存待批准（不落盘、不记请求体），由 /config 与 /source-allow 展示
-// - 自动弹窗带节流：同一来源 10 分钟内最多弹一次，全局 60 秒内最多弹一次
-//   （服务端无法判断触发请求是否来自用户正看着的页面，节流是唯一护栏）
+// - 被拒来源记入内存待批准队列（供 /config 与 /source-allow 展示）；服务端不再自动弹窗，
+//   由客户端调 GET /api/origin-check 检测后主动弹 /source-allow 申请
 
 const { normalizeOrigin, normalizeOrigins } = require('./config')
 const logger = require('./logger')
@@ -26,6 +26,32 @@ function isTrusted(origin, config) {
   return trustedList(config).includes(normalized)
 }
 
+// 客户端只读检测：回答「当前请求的来源是否可信任」。
+// - 只认请求头 Origin，不信客户端传参
+// - 无 Origin 头 = 同源请求（或非浏览器客户端），直接放行
+// - 凡带 Origin（包括 localhost/127.0.0.1 任意端口），一律精确匹配 trustedOrigins，无隐式放行
+// - 未授权时给出 /source-allow 授权页链接，供客户端弹窗请用户确认
+function describeOrigin(originHeader, hostHeader, config) {
+  if (!originHeader) {
+    return { ok: true, origin: null, trusted: true, source: 'same-origin', dialogUrl: null }
+  }
+  const normalized = normalizeOrigin(originHeader)
+  if (!normalized) {
+    return { ok: true, origin: null, trusted: false, source: 'invalid-origin', dialogUrl: null }
+  }
+  if (isTrusted(normalized, config)) {
+    return { ok: true, origin: normalized, trusted: true, source: 'trusted-origins', dialogUrl: null }
+  }
+  const port = (config && config.port) || 19527
+  return {
+    ok: true,
+    origin: normalized,
+    trusted: false,
+    source: 'untrusted',
+    dialogUrl: `http://127.0.0.1:${port}/source-allow?origin=${encodeURIComponent(normalized)}`,
+  }
+}
+
 function sweepPending(now) {
   for (const [origin, entry] of pending) {
     if (now - entry.lastSeen > PENDING_TTL_MS) pending.delete(origin)
@@ -35,7 +61,7 @@ function sweepPending(now) {
   }
 }
 
-// 记录一次被拒请求，返回是否应当触发自动弹窗。
+// 记录一次被拒请求，返回是否应记入待批准队列（带节流标记）。
 function recordRejected(origin) {
   const normalized = normalizeOrigin(origin)
   if (!normalized) return { shouldOpen: false, origin: null }
@@ -76,4 +102,4 @@ function forget(origin) {
   if (normalized) pending.delete(normalized)
 }
 
-module.exports = { isTrusted, recordRejected, listPending, forget, trustedList }
+module.exports = { isTrusted, describeOrigin, recordRejected, listPending, forget, trustedList }

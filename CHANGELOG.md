@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.2.0] - 2026-12-23
+
+- 💥 **收紧来源授权（不再隐式信任本机回环任意端口）**：`describeOrigin()` 删除 `local` 分支，凡带 `Origin` 的请求（含 `localhost`/`127.0.0.1`/`::1` 任意端口）一律精确匹配 `trustedOrigins`，无 Origin 的同源请求与 CLI 仍放行；`adminOriginOk()` 同步去掉本机回环任意端口放行；`/picker` 的 CSP `frame-ancestors` 与回传目标判定同步收敛为 `'self'` + `trustedOrigins`。同时移除 403 时服务端 `openExternal` 自动弹授权页，改由客户端主动调 `/api/origin-check` + `window.open(dialogUrl)` 申请（`recordRejected` 仍记待批准列表）
+- ✨ 新增只读 `GET /api/origin-check`：任何来源可查自身是否被信任，按请求头 `Origin` 返回 `{ ok, origin, trusted, source, dialogUrl }`，不受 403 拦截、带 CORS；只认请求头、不信传参，未授权时给出 `/source-allow` 授权链接，供客户端弹窗请用户确认（写入口仍只有授权弹窗，不提供直调 grant API）
+- ✨ `/source-allow` 在用户点「允许」/「拒绝」后向 opener 精确 targetOrigin 发 `postMessage`（`{ source: 'u32-source-allow', action, origin }`），便于宿主闭环；顺手把注入脚本里的 origin 做 `<` 转义
+- 🐛 修复 `/picker` 的 CSP `frame-ancestors` 与能力面口径不一致：原先只有 `'self'`（127.0.0.1:19527）+ `trustedOrigins`，导致本机其他端口（如 WorkBuddy 预览页 `http://localhost:24200`）调 picker API 返回 200、iframe 却被浏览器拦截且不弹授权页；现补上本机回环任意端口（`http://127.0.0.1:*` / `http://localhost:*` / `http://[::1]:*`）与 `adminOriginOk` 对齐
+- 📝 同步 `docs/readme/access.md`、`docs/readme/picker.md`、`docs/llms.txt`
+
 ## [2.1.2] - 2026-12-22
 
 - 🐛 修复 Linux 通用「打开方式」入口在麒麟 UKUI/peony 等 GIO 桌面上完全不显示：生成的 desktop 文件 `MimeType` 含 KDE 专用伪类型 `all/allfiles`，`desktop-file-validate` 判为非法、GIO 不认，导致注册后「打开方式」里看不到「通过浏览器打开 / 复制本地服务地址」。现改为只登记合法 MIME `inode/directory`（文件夹）；普通文件本就无法用通用伪类型覆盖，如需在文件上出现须逐类登记真实 MIME。KDE 服务菜单里的 `all/allfiles` 是 KDE 合法写法，保持不变。

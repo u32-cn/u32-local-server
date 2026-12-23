@@ -5,7 +5,6 @@ const { redirect, CORS_HEADERS, readPackFile } = require('./utils')
 const fsApi = require('./fs-api')
 const bridge = require('./bridge')
 const origins = require('./origins')
-const browserOpen = require('./browser-open')
 const artifacts = require('./artifacts')
 const sysinfo = require('./sysinfo')
 const statusPage = require('./status-page')
@@ -38,16 +37,14 @@ function hostAllowed(hostname) {
   return LOCAL_HOSTNAMES.includes(hostname.toLowerCase())
 }
 
-// 管理面来源校验：浏览器发起的跨站写请求一律拒绝（防 CSRF）。
-// 无 Origin 头视为非浏览器客户端（curl/CLI），放行。
+// 同源/无 Origin 校验：管理面永不跨源；能力面在其之外还须命中 trustedOrigins。
+// 无 Origin 头视为同源请求或非浏览器客户端（curl/CLI），放行；
+// 凡带 Origin（含 localhost/127.0.0.1 任意端口），只认与 Host 完全一致的同源，无本机回环隐式放行。
 function adminOriginOk(req, hostHeader) {
   const origin = req.headers.origin
   if (!origin) return true
   try {
-    if (new URL(origin).host === hostHeader) return true
-    // 本机回环地址任意端口视为可信（本地开发页常跨端口调用写接口）
-    const { hostname } = new URL(origin)
-    return ['localhost', '127.0.0.1', '[::1]', '::1'].includes(String(hostname).toLowerCase())
+    return new URL(origin).host === hostHeader
   } catch {
     return false
   }
@@ -84,6 +81,12 @@ function setupRoutes(server, fileServe, proxy, configServe, homeServe, proxyPage
       return sendPlain(res, 403, '403 Forbidden: untrusted Host header')
     }
 
+    // 只读来源检测：任何来源都可问「我自己是否被信任」，不受 403 拦截，
+    // 供客户端在弹授权页前判断；只认请求头 Origin，不泄露其他来源信息
+    if (url.pathname === '/api/origin-check' && req.method === 'GET') {
+      return sendJson(res, origins.describeOrigin(req.headers.origin, req.headers.host, config))
+    }
+
     // 管理面（能改配置/授予文件权限/注册系统服务）：永不跨源，即使在白名单内
     const adminWriteApi = url.pathname.startsWith('/config/api')
       || url.pathname === '/api/service'
@@ -102,11 +105,7 @@ function setupRoutes(server, fileServe, proxy, configServe, homeServe, proxyPage
 
     if (capabilityApi && !adminOriginOk(req, req.headers.host)
       && !origins.isTrusted(req.headers.origin, config)) {
-      const r = origins.recordRejected(req.headers.origin)
-      if (r.shouldOpen && r.origin) {
-        const port = config.port || 19527
-        browserOpen.openExternal(`http://127.0.0.1:${port}/source-allow?origin=${encodeURIComponent(r.origin)}`)
-      }
+      origins.recordRejected(req.headers.origin)
       logger.error(`[SECURITY] Rejected cross-origin ${req.method} to ${url.pathname} (Origin: ${req.headers.origin}); not in trustedOrigins\n`)
       return sendPlain(res, 403, '403 Forbidden: origin not in trustedOrigins — approve it at /source-allow')
     }

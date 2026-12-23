@@ -37,19 +37,19 @@ function refererOrigin(referer) {
   }
 }
 
-const LOCAL_HOSTNAMES = ['127.0.0.1', 'localhost', '::1', '[::1]']
+// frame-ancestors 只允许 'self' 与 trustedOrigins；本机回环任意端口不再隐式放行。
+// 关键字带引号，origin 裸写（不能包引号）
+function frameAncestorsValue(trusted) {
+  return "'self'" + (trusted.length ? ' ' + trusted.join(' ') : '')
+}
 
 function isLocalOrTrusted(origin, trusted) {
-  if (!origin) return false
-  if (trusted.includes(origin)) return true
-  try {
-    return LOCAL_HOSTNAMES.includes(new URL(origin).hostname)
-  } catch { return false }
+  return !!origin && trusted.includes(origin)
 }
 
 // 判定回传目标及其来源状态：
-//   explicit  URL ?target= 命中本机/白名单
-//   referer   Referer 推断命中本机/白名单
+//   explicit  URL ?target= 命中 trustedOrigins
+//   referer   Referer 推断命中 trustedOrigins
 //   denied    候选来源是未授权站点，被拒（附原始来源供前端报错）
 //   missing   既无 target 也无 Referer，拿不到宿主线索
 function classifyTarget(rawTarget, refOrigin, trusted) {
@@ -73,7 +73,7 @@ function serve(req, res, config) {
   }
   const url = new URL(req.url, `http://${req.headers.host}`)
   const opts = parseOptions(url)
-  // 允许嵌入方：本机 + trustedOrigins 内站点；未授权站点被 frame-ancestors 挡住
+  // 允许嵌入方：'self' + trustedOrigins 内站点；未授权站点被 frame-ancestors 挡住
   const origins = normalizeOrigins(config && config.trustedOrigins)
   const rawTarget = url.searchParams.get('target') || ''
   const refOrigin = refererOrigin(req.headers.referer)
@@ -82,8 +82,7 @@ function serve(req, res, config) {
   opts.targetStatus = target.status
   opts.deniedOrigin = target.deniedOrigin
   logger.info(`[PICKER] target=${target.status} referer=${req.headers.referer || '(none)'} queryTarget=${rawTarget || '(none)'}\n`)
-  // frame-ancestors 语法：关键字带引号，origin 裸写（不能包引号）
-  const frameAncestors = "'self'" + (origins.length ? ' ' + origins.join(' ') : '')
+  const frameAncestors = frameAncestorsValue(origins)
   res.writeHead(200, {
     'Content-Type': 'text/html; charset=utf-8',
     'Content-Security-Policy': `frame-ancestors ${frameAncestors}`,
@@ -218,4 +217,4 @@ function renderPage(config, opts) {
 </html>`
 }
 
-module.exports = { serve, renderPage }
+module.exports = { serve, renderPage, frameAncestorsValue }

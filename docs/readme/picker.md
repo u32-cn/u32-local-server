@@ -36,6 +36,8 @@ http://127.0.0.1:{{PORT}}/picker?mode=open-file
 
 跨源嵌入前提：宿主站点已在 `trustedOrigins` 白名单（见 [access.md](access.md)）。回传目标优先取 URL `target=<宿主 origin>`；缺省时按浏览器 `Referer` 头推断嵌入方 origin，且只接受本机或白名单站点——未批准站点即便弹窗打开 picker，也收不到本地路径；未批准站点同时被 CSP `frame-ancestors` 挡住、picker API 返回 403。若宿主页面 `Referrer-Policy` 剥离了 `Referer`，需在 picker URL 显式带 `target`。
 
+CSP `frame-ancestors` 只允许 `'self'` 与 `trustedOrigins` 内站点；本机回环任意端口（如 `http://localhost:24200`）不再隐式放行，须先授权进白名单。宿主可先调只读 `GET /api/origin-check` 判断自身是否可信，未授权时由页面弹窗打开返回的 `dialogUrl` 请用户批准，避免 iframe 被静默拦截。
+
 **发送前自检**：picker 页面注入 `targetStatus`（`explicit` / `referer` / `denied` / `missing`）。存在宿主窗口但目标被拒（`denied`）或拿不到宿主线索（`missing`）时，不发 `postMessage`，直接在 picker 弹窗说明原因（未授权来源去 /source-allow 授权；缺 target/Referer 无法识别宿主）。这是因为 `postMessage` 目标不匹配会被浏览器静默丢弃，浏览器不提供失败回调，必须在发送前自行判定。
 
 ```js

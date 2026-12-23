@@ -34,7 +34,7 @@
 | 写请求必须带 `X-Access-Token` 自定义头（跨域发不出） | 同上，双保险 |
 | token 单次消耗 + 10 分钟过期 | 凭证泄露后攻击窗口极小 |
 | `X-Frame-Options: DENY` + `CSP: frame-ancestors 'self'` | 外部网站 iframe 嵌入（clickjacking）；只能弹窗/直接打开，地址栏 127.0.0.1 可见 |
-| 全局 Host 头固定校验本机回环地址 + 分级 Origin 校验（router 层） | DNS rebinding、跨站 POST；管理面永不跨源，能力面仅放行 `trustedOrigins` 内来源 |
+| 全局 Host 头固定校验本机回环地址 + 分级 Origin 校验（router 层） | DNS rebinding、跨站 POST；管理面永不跨源，能力面仅放行同源与 `trustedOrigins` 内来源（本机回环任意端口不再隐式放行） |
 | 仅本机可访问（沿用全局策略） | 局域网其他机器 |
 
 人工确认不变式保持：写入只发生在用户看到待授权路径并点「允许」那一刻。
@@ -47,8 +47,10 @@
 
 与文件目录授权并列的另一套授权：决定**哪些外部站点**能跨源调用本地服务（桥、文件读写、目录浏览、选择器页面）。
 
-- **默认空 = 全部拒绝**：`trustedOrigins: []`，外部站点一律 403。
-- **唯一新增入口**：外部站点请求被拒后，服务端在节流窗口内自动打开 `/source-allow?origin=<站点>` 授权页（token 模型与本对话框一致：服务端生成、只内嵌 HTML、带自定义头、单次消耗 + 10 分钟过期、`frame-ancestors 'self'`）。用户点「允许」才落盘；**不提供任何直调的 addOrigin 接口**。
+- **默认空 = 全部拒绝**：`trustedOrigins: []`，凡带 `Origin` 的请求（含 `localhost` / `127.0.0.1` 任意端口）一律 403；无 `Origin` 的同源请求与 CLI 按既有口径放行。
+- **唯一新增入口是客户端主动弹窗**：宿主先调只读 `GET /api/origin-check` 检测，未信任时由客户端 `window.open(dialogUrl)` 拉起 `/source-allow` 授权页；服务端不再因 403 自动弹窗。用户点「允许」才落盘（token 模型与本对话框一致：服务端生成、只内嵌 HTML、带自定义头、单次消耗 + 10 分钟过期、`X-Frame-Options: DENY` + `frame-ancestors 'self'`）；**不提供任何直调的 grant/addOrigin 写入 API**。
+- **只读检测 `GET /api/origin-check`**：任何来源可查询，不受 403 拦截、带 CORS，按请求头 `Origin` 返回 `{ ok, origin, trusted, source, dialogUrl }`（`source` 为 `same-origin` / `trusted-origins` / `untrusted` / `invalid-origin`）。无 `Origin` 头即同源请求，直接 `trusted:true`；**凡带 `Origin`（含本机回环任意端口）一律精确匹配 `trustedOrigins`，无隐式放行**；只认请求头、不信客户端传参，不暴露其他来源信息；`dialogUrl` 仅在未授权且 Origin 合法时给出。
+- **授权结果回传**：`/source-allow` 在用户点「允许」或「拒绝」后向 opener 精确 targetOrigin 发 `postMessage`：`{ source: 'u32-source-allow', action: 'granted' | 'denied', origin }`；宿主可监听该事件或轮询 `/api/origin-check` 继续后续操作。
 - **删除**：在 `/config` 页「可信来源」区块点「删除」，或 `POST /config/api { "action": "removeSource", "origin": "<origin>" }`（收紧权限，无需弹窗）。
 - **匹配口径**：只比较 scheme + host + port，不带 path/query；大小写不敏感、尾斜杠规范化。
 - **管理面永不跨源**：配置/授权/服务注册/更新等接口即使在白名单内也拒绝跨源。
